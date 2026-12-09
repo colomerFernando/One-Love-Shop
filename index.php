@@ -1,543 +1,984 @@
+<?php
+/**
+ * TIENDA EN LÍNEA
+ * Archivo: index.php
+ * Funciones: mostrar catálogo, filtrar por categoría y buscar productos.
+ * El funcionamiento del carrito se conectará después de revisar carrito.php.
+ */
 
-<<?php
+session_start();
 require_once 'config/conexion.php';
 
-// Obtener productos activos
-$stmt = $conexion->query("
-    SELECT p.*, c.nombre AS categoria
-    FROM productos p
-    LEFT JOIN categorias c ON p.categoria_id = c.id
+/* =========================================================
+   1. CONFIGURACIÓN GENERAL
+========================================================= */
+
+$nombreNegocio = 'Mi Tienda';
+
+try {
+    $consultaNegocio = $conexion->query(
+        "SELECT nombre_negocio FROM configuracion LIMIT 1"
+    );
+    $nombreConfigurado = $consultaNegocio->fetchColumn();
+
+    if (!empty($nombreConfigurado)) {
+        $nombreNegocio = $nombreConfigurado;
+    }
+} catch (PDOException $e) {
+    // Si todavía no existe la configuración, se utiliza el nombre predeterminado.
+}
+
+/* =========================================================
+   2. OBTENER FILTROS DEL USUARIO
+========================================================= */
+
+$busqueda = trim($_GET['buscar'] ?? '');
+$esSolicitudAjax = ($_GET['ajax'] ?? '') === 'productos';
+
+$categoriaId = filter_input(
+    INPUT_GET,
+    'categoria',
+    FILTER_VALIDATE_INT
+);
+
+if (!$categoriaId || $categoriaId < 1) {
+    $categoriaId = null;
+}
+
+/* =========================================================
+   3. CONSULTAR CATEGORÍAS ACTIVAS
+========================================================= */
+
+$categorias = [];
+
+try {
+    $consultaCategorias = $conexion->query("
+        SELECT id, nombre
+        FROM categorias
+        WHERE estado = 1
+        ORDER BY nombre ASC
+    ");
+
+    $categorias = $consultaCategorias->fetchAll(PDO::FETCH_ASSOC);
+} catch (PDOException $e) {
+    $categorias = [];
+}
+
+/* =========================================================
+   4. CONSULTAR PRODUCTOS
+========================================================= */
+
+$sqlProductos = "
+    SELECT
+        p.id,
+        p.nombre,
+        p.descripcion,
+        p.precio,
+        p.imagen,
+        p.existencia,
+        p.categoria_id,
+        c.nombre AS categoria
+    FROM productos AS p
+    LEFT JOIN categorias AS c
+        ON p.categoria_id = c.id
     WHERE p.estado = 1
-    ORDER BY p.id DESC
-");
+";
 
-$productos = $stmt->fetchAll();
+$parametros = [];
 
-// Obtener categorías activas
-$categorias = $conexion->query("
-    SELECT * FROM categorias
-    WHERE estado = 1
-    ORDER BY nombre
-")->fetchAll();
+/* Filtrar por categoría */
+if ($categoriaId !== null) {
+    $sqlProductos .= " AND p.categoria_id = ?";
+    $parametros[] = $categoriaId;
+}
 
-$nombreNegocio = $conexion->query("
-    SELECT nombre_negocio FROM configuracion LIMIT 1
-")->fetchColumn();
+/* Buscar por nombre o descripción */
+if ($busqueda !== '') {
+    $sqlProductos .= "
+        AND (
+            p.nombre LIKE ? ESCAPE '!'
+            OR p.descripcion LIKE ? ESCAPE '!'
+        )
+    ";
 
-$nombreNegocio = $nombreNegocio ?: 'Mi Tienda';
+    $busquedaEscapada = strtr($busqueda, [
+        '!' => '!!',
+        '%' => '!%',
+        '_' => '!_',
+    ]);
+    $termino = '%' . $busquedaEscapada . '%';
+    $parametros[] = $termino;
+    $parametros[] = $termino;
+}
+
+$sqlProductos .= " ORDER BY p.id DESC";
+
+try {
+    $consultaProductos = $conexion->prepare($sqlProductos);
+    $consultaProductos->execute($parametros);
+    $productos = $consultaProductos->fetchAll(PDO::FETCH_ASSOC);
+} catch (PDOException $e) {
+    if (!$esSolicitudAjax) {
+        throw $e;
+    }
+
+    error_log('Error al buscar productos: ' . $e->getMessage());
+    http_response_code(500);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['error' => 'No se pudieron cargar los productos. Intenta de nuevo.']);
+    exit;
+}
+
+if ($esSolicitudAjax) {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode([
+        'productos' => array_map(static function (array $producto): array {
+            $producto['imagen'] = basename((string)($producto['imagen'] ?? ''));
+            return $producto;
+        }, $productos),
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+/* =========================================================
+   5. FUNCIONES AUXILIARES
+========================================================= */
+
+function escapar($valor): string
+{
+    return htmlspecialchars((string)($valor ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
+/* Mantener la búsqueda al cambiar de categoría */
+function urlCategoria(?int $id, string $busqueda): string
+{
+    $parametros = [];
+
+    if ($id !== null) {
+        $parametros['categoria'] = $id;
+    }
+
+    if ($busqueda !== '') {
+        $parametros['buscar'] = $busqueda;
+    }
+
+    return 'index.php' . (
+        $parametros ? '?' . http_build_query($parametros) : ''
+    );
+}
 ?>
-
 <!DOCTYPE html>
 <html lang="es">
-
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
 
-<title><?= htmlspecialchars($nombreNegocio) ?> | Tienda en línea</title>
+    <title><?= escapar($nombreNegocio) ?> | Tienda en línea</title>
 
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap -->
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
 
-<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+        rel="stylesheet"
+    >
 
-<style>
+    <style>
+        /* =================================================
+           6. ESTILOS GENERALES
+        ================================================= */
 
-:root {
-    --verde: #198754;
-    --verde-oscuro: #126b40;
-    --fondo: #f7f9f8;
-    --texto: #202923;
-    --gris: #748078;
-}
+        :root {
+            --verde: #198754;
+            --verde-oscuro: #126b40;
+            --fondo: #f7f9f8;
+            --texto: #202923;
+            --gris: #748078;
+        }
 
-* {
-    box-sizing: border-box;
-}
+        * {
+            box-sizing: border-box;
+        }
 
-body {
-    background: var(--fondo);
-    color: var(--texto);
-    font-family: Arial, sans-serif;
-}
+        body {
+            background: var(--fondo);
+            color: var(--texto);
+            font-family: Arial, sans-serif;
+        }
 
-/* NAVBAR */
+        /* =================================================
+           7. BARRA DE NAVEGACIÓN
+        ================================================= */
 
-.navbar {
-    background: #fff;
-    border-bottom: 1px solid #edf0ed;
-    padding: 16px 0;
-}
+        .navbar {
+            background: #fff;
+            border-bottom: 1px solid #edf0ed;
+            padding: 15px 0;
+        }
 
-.logo {
-    font-size: 23px;
-    font-weight: 800;
-    color: var(--verde-oscuro);
-    text-decoration: none;
-}
+        .logo {
+            color: var(--verde-oscuro);
+            font-size: 23px;
+            font-weight: 800;
+            text-decoration: none;
+        }
 
-.logo i {
-    margin-right: 7px;
-}
+        .logo i {
+            margin-right: 7px;
+        }
 
-.nav-link {
-    color: #4c5750;
-    font-weight: 600;
-}
+        .nav-link {
+            color: #4c5750;
+            font-weight: 600;
+        }
 
-.nav-link:hover {
-    color: var(--verde);
-}
+        .btn-cart,
+        .btn-shop {
+            background: var(--verde);
+            color: #fff;
+            border-radius: 9px;
+            font-weight: 700;
+            text-decoration: none;
+        }
 
-.btn-cart {
-    background: var(--verde);
-    color: white;
-    padding: 10px 19px;
-    border-radius: 9px;
-    text-decoration: none;
-    font-weight: 600;
-}
+        .btn-cart {
+            padding: 10px 17px;
+        }
 
-.btn-cart:hover {
-    background: var(--verde-oscuro);
-    color: white;
-}
+        .btn-cart:hover,
+        .btn-shop:hover {
+            background: var(--verde-oscuro);
+            color: #fff;
+        }
 
-/* PORTADA */
+        /* =================================================
+           8. PORTADA PRINCIPAL
+        ================================================= */
 
-.hero {
-    margin-top: 35px;
-    padding: 65px 30px;
-    border-radius: 20px;
-    background: linear-gradient(120deg, #e5f5eb, #f4faf6);
-    border: 1px solid #e1eee5;
-}
+        .hero {
+            margin-top: 35px;
+            padding: 65px 30px;
+            border: 1px solid #e1eee5;
+            border-radius: 20px;
+            background: linear-gradient(120deg, #e5f5eb, #f4faf6);
+        }
 
-.hero-label {
-    display: inline-block;
-    background: white;
-    color: var(--verde);
-    padding: 8px 15px;
-    border-radius: 30px;
-    font-size: 13px;
-    font-weight: bold;
-    margin-bottom: 18px;
-}
+        .hero-label {
+            display: inline-block;
+            margin-bottom: 18px;
+            padding: 8px 15px;
+            border-radius: 30px;
+            background: #fff;
+            color: var(--verde);
+            font-size: 13px;
+            font-weight: bold;
+        }
 
-.hero h1 {
-    font-size: clamp(30px, 4vw, 46px);
-    font-weight: 800;
-    line-height: 1.2;
-    margin-bottom: 16px;
-}
+        .hero h1 {
+            margin-bottom: 16px;
+            font-size: clamp(30px, 4vw, 46px);
+            font-weight: 800;
+            line-height: 1.2;
+        }
 
-.hero p {
-    color: #65736a;
-    font-size: 17px;
-    max-width: 580px;
-    margin: 0 auto 25px;
-    line-height: 1.7;
-}
+        .hero p {
+            max-width: 580px;
+            margin: 0 auto 25px;
+            color: #65736a;
+            font-size: 16px;
+            line-height: 1.7;
+        }
 
-.btn-shop {
-    background: var(--verde);
-    color: white;
-    padding: 13px 25px;
-    border-radius: 9px;
-    font-weight: 700;
-    text-decoration: none;
-    display: inline-block;
-}
+        .btn-shop {
+            display: inline-block;
+            padding: 13px 25px;
+        }
 
-.btn-shop:hover {
-    background: var(--verde-oscuro);
-    color: white;
-}
+        /* =================================================
+           9. CATEGORÍAS
+        ================================================= */
 
-/* CATEGORIAS */
+        .categories {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 18px;
+        }
 
-.categories {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-top: 25px;
-}
+        .category-chip {
+            padding: 9px 17px;
+            border: 1px solid #e8ece9;
+            border-radius: 30px;
+            background: #fff;
+            color: #526057;
+            font-size: 14px;
+            text-decoration: none;
+            transition: .2s;
+        }
 
-.category-chip {
-    background: white;
-    border: 1px solid #e8ece9;
-    color: #526057;
-    padding: 9px 17px;
-    border-radius: 30px;
-    font-size: 14px;
-}
+        .category-chip:hover,
+        .category-chip.active {
+            border-color: var(--verde);
+            background: var(--verde);
+            color: #fff;
+        }
 
-/* PRODUCTOS */
+        /* =================================================
+           10. TÍTULOS Y BUSCADOR
+        ================================================= */
 
-.section-title {
-    font-size: 27px;
-    font-weight: 800;
-}
+        .section-title {
+            font-size: 27px;
+            font-weight: 800;
+        }
 
-.section-subtitle {
-    color: var(--gris);
-    font-size: 15px;
-}
+        .section-subtitle {
+            color: var(--gris);
+            font-size: 14px;
+        }
 
-.product-card {
-    background: white;
-    border: 1px solid #edf0ed;
-    border-radius: 15px;
-    overflow: hidden;
-    height: 100%;
-    transition: all .25s ease;
-}
+        .search-box {
+            width: 100%;
+            max-width: 390px;
+            padding: 8px;
+            border: 1px solid #e8ece9;
+            border-radius: 12px;
+            background: #fff;
+        }
 
-.product-card:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 12px 30px rgba(0,0,0,.07);
-}
+        .search-box .form-control {
+            border: 0;
+            box-shadow: none;
+        }
 
-.product-image-container {
-    height: 225px;
-    background: #f6f8f6;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 15px;
-    position: relative;
-}
+        /* =================================================
+           11. TARJETAS DE PRODUCTOS
+        ================================================= */
 
-.product-image {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-}
+        .product-card {
+            height: 100%;
+            overflow: hidden;
+            border: 1px solid #edf0ed;
+            border-radius: 15px;
+            background: #fff;
+            transition: .25s;
+        }
 
-.product-placeholder {
-    font-size: 55px;
-    color: #aebbb1;
-}
+        .product-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, .07);
+        }
 
-.product-info {
-    padding: 19px;
-}
+        .product-image-container {
+            display: flex;
+            height: 210px;
+            align-items: center;
+            justify-content: center;
+            padding: 15px;
+            background: #f6f8f6;
+        }
 
-.product-category {
-    color: var(--verde);
-    font-size: 12px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: .5px;
-}
+        .product-image {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
 
-.product-name {
-    font-size: 17px;
-    font-weight: 750;
-    margin-top: 8px;
-    margin-bottom: 8px;
-}
+        .product-placeholder {
+            color: #aebbb1;
+            font-size: 55px;
+        }
 
-.product-description {
-    color: #78837c;
-    font-size: 13px;
-    line-height: 1.6;
-    min-height: 42px;
+        .product-info {
+            padding: 17px;
+        }
 
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
+        .product-category {
+            color: var(--verde);
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: .5px;
+            text-transform: uppercase;
+        }
 
-.product-price {
-    color: var(--verde);
-    font-size: 23px;
-    font-weight: 800;
-    margin: 15px 0;
-}
+        .product-name {
+            margin: 8px 0;
+            font-size: 16px;
+            font-weight: 750;
+        }
 
-.stock-label {
-    font-size: 12px;
-    color: #738078;
-}
+        .product-description {
+            display: -webkit-box;
+            min-height: 39px;
+            overflow: hidden;
+            color: #78837c;
+            font-size: 13px;
+            line-height: 1.5;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+        }
 
-.btn-product {
-    width: 100%;
-    border: none;
-    background: var(--verde);
-    color: white;
-    border-radius: 8px;
-    padding: 11px;
-    font-weight: 600;
-    opacity: .75;
-    cursor: not-allowed;
-}
+        .product-price {
+            margin: 13px 0;
+            color: var(--verde);
+            font-size: 22px;
+            font-weight: 800;
+        }
 
-/* FOOTER */
+        .stock-label {
+            margin-bottom: 12px;
+            color: #738078;
+            font-size: 12px;
+        }
 
-footer {
-    background: white;
-    border-top: 1px solid #edf0ed;
-    margin-top: 75px;
-    padding: 35px 0;
-}
+        .btn-product {
+            width: 100%;
+            padding: 11px;
+            border: 0;
+            border-radius: 8px;
+            background: var(--verde);
+            color: #fff;
+            font-weight: 700;
+        }
 
-.footer-title {
-    font-weight: 800;
-    color: var(--verde-oscuro);
-}
+        .btn-product:disabled {
+            background: #aab8af;
+            cursor: not-allowed;
+        }
 
-@media(max-width: 576px) {
+        /* =================================================
+           12. MENSAJE SIN RESULTADOS
+        ================================================= */
 
-    .hero {
-        padding: 45px 20px;
-        margin-top: 20px;
-    }
+        .empty-results {
+            padding: 50px 20px;
+            border-radius: 16px;
+            background: #fff;
+            text-align: center;
+        }
 
-    .hero h1 {
-        font-size: 30px;
-    }
+        /* =================================================
+           13. PIE DE PÁGINA
+        ================================================= */
 
-    .product-image-container {
-        height: 200px;
-    }
+        footer {
+            margin-top: 75px;
+            padding: 35px 0;
+            border-top: 1px solid #edf0ed;
+            background: #fff;
+        }
 
-    .section-title {
-        font-size: 23px;
-    }
+        .footer-title {
+            color: var(--verde-oscuro);
+            font-weight: 800;
+        }
 
-}
+        /* =================================================
+           14. DISEÑO RESPONSIVE
+        ================================================= */
 
-</style>
+        @media (max-width: 576px) {
+            .hero {
+                margin-top: 20px;
+                padding: 45px 20px;
+            }
+
+            .hero h1 {
+                font-size: 30px;
+            }
+
+            .product-image-container {
+                height: 190px;
+            }
+
+            .section-title {
+                font-size: 23px;
+            }
+        }
+    </style>
 </head>
 
 <body>
 
-<!-- NAVEGACIÓN -->
+    <!-- =================================================
+         15. MENÚ DE NAVEGACIÓN
+    ================================================= -->
 
-<nav class="navbar navbar-expand-lg sticky-top">
+    <nav class="navbar navbar-expand-lg sticky-top">
+        <div class="container">
 
-    <div class="container">
-
-        <a href="index.php" class="logo">
-            <i class="bi bi-shop"></i>
-            <?= htmlspecialchars($nombreNegocio) ?>
-        </a>
-
-        <div class="d-flex align-items-center gap-3">
-
-            <a href="#productos" class="nav-link d-none d-md-block">
-                Productos
+            <a href="index.php" class="logo">
+                <i class="bi bi-shop"></i>
+                <?= escapar($nombreNegocio) ?>
             </a>
 
-            <a href="carrito.php" class="btn-cart">
-                <i class="bi bi-cart3"></i>
-                Mi carrito
-            </a>
+            <div class="d-flex align-items-center gap-3">
+                <a href="#productos" class="nav-link d-none d-md-block">
+                    Productos
+                </a>
+
+                <a href="carrito.php" class="btn-cart">
+                    <i class="bi bi-cart3"></i>
+                    Mi carrito
+                </a>
+            </div>
 
         </div>
+    </nav>
 
-    </div>
+    <main class="container">
 
-</nav>
+        <!-- =================================================
+             16. PORTADA
+        ================================================= -->
 
+        <section class="hero text-center">
 
-<main class="container">
+            <span class="hero-label">
+                <i class="bi bi-stars"></i>
+                TU TIENDA EN LÍNEA
+            </span>
 
-    <!-- PORTADA -->
+            <h1>
+                Todo lo que buscas,<br>
+                en un solo lugar.
+            </h1>
 
-    <section class="hero text-center">
-
-        <span class="hero-label">
-            <i class="bi bi-stars"></i>
-            TU TIENDA EN LÍNEA
-        </span>
-
-        <h1>
-            Todo lo que buscas,<br>
-            en un solo lugar.
-        </h1>
-
-        <p>
-            Explora nuestros productos, realiza tu pedido
-            desde la comodidad de tu casa y recógelo
-            directamente en nuestro negocio.
-        </p>
-
-        <a href="#productos" class="btn-shop">
-            Explorar productos
-            <i class="bi bi-arrow-right"></i>
-        </a>
-
-    </section>
-
-
-    <!-- CATEGORIAS -->
-
-    <section class="mt-5">
-
-        <h5 class="fw-bold">Explora nuestras categorías</h5>
-
-        <div class="categories">
-
-            <?php foreach ($categorias as $categoria): ?>
-
-                <span class="category-chip">
-                    <?= htmlspecialchars($categoria['nombre']) ?>
-                </span>
-
-            <?php endforeach; ?>
-
-        </div>
-
-    </section>
-
-
-    <!-- CATALOGO -->
-
-    <section id="productos" class="mt-5">
-
-        <div class="mb-4">
-
-            <h2 class="section-title">
-                Nuestros productos
-            </h2>
-
-            <p class="section-subtitle">
-                Descubre lo que tenemos disponible para ti.
+            <p>
+                Explora nuestros productos, realiza tu pedido desde
+                la comodidad de tu casa y recógelo directamente
+                en nuestro negocio.
             </p>
 
-        </div>
+            <a href="#productos" class="btn-shop">
+                Explorar productos
+                <i class="bi bi-arrow-right"></i>
+            </a>
 
+        </section>
 
-        <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-4">
+        <!-- =================================================
+             17. CATEGORÍAS
+        ================================================= -->
 
-            <?php if (count($productos) > 0): ?>
+        <section class="mt-5">
 
-                <?php foreach ($productos as $producto): ?>
+            <h5 class="fw-bold">Explora nuestras categorías</h5>
 
-                    <div class="col">
+            <div class="categories">
 
-                        <article class="product-card">
+                <a
+                    href="<?= escapar(urlCategoria(null, $busqueda)) ?>"
+                    class="category-chip <?= $categoriaId === null ? 'active' : '' ?>"
+                >
+                    Todos
+                </a>
 
-                            <div class="product-image-container">
+                <?php foreach ($categorias as $categoria): ?>
 
-                                <?php if (!empty($producto['imagen'])): ?>
-
-                                    <img
-                                        src="assets/uploads/<?= htmlspecialchars($producto['imagen']) ?>"
-                                        class="product-image"
-                                        alt="<?= htmlspecialchars($producto['nombre']) ?>"
-                                    >
-
-                                <?php else: ?>
-
-                                    <i class="bi bi-box-seam product-placeholder"></i>
-
-                                <?php endif; ?>
-
-                            </div>
-
-
-                            <div class="product-info">
-
-                                <span class="product-category">
-                                    <?= htmlspecialchars($producto['categoria'] ?? 'Producto') ?>
-                                </span>
-
-                                <h3 class="product-name">
-                                    <?= htmlspecialchars($producto['nombre']) ?>
-                                </h3>
-
-                                <p class="product-description">
-                                    <?= htmlspecialchars($producto['descripcion'] ?? 'Consulta los detalles de este producto.') ?>
-                                </p>
-
-                                <div class="product-price">
-                                    L <?= number_format($producto['precio'], 2) ?>
-                                </div>
-
-                                <?php if ($producto['existencia'] > 0): ?>
-
-                                    <div class="stock-label mb-3">
-                                        <i class="bi bi-check-circle-fill text-success"></i>
-                                        Disponible
-                                    </div>
-
-                                    <button class="btn-product" disabled>
-                                        Próximamente: agregar al carrito
-                                    </button>
-
-                                <?php else: ?>
-
-                                    <div class="stock-label mb-3 text-danger">
-                                        Producto agotado
-                                    </div>
-
-                                    <button class="btn-product" disabled>
-                                        No disponible
-                                    </button>
-
-                                <?php endif; ?>
-
-                            </div>
-
-                        </article>
-
-                    </div>
+                    <a
+                        href="<?= escapar(urlCategoria((int)$categoria['id'], $busqueda)) ?>"
+                        class="category-chip <?= $categoriaId === (int)$categoria['id'] ? 'active' : '' ?>"
+                    >
+                        <?= escapar($categoria['nombre']) ?>
+                    </a>
 
                 <?php endforeach; ?>
 
-            <?php else: ?>
+            </div>
 
-                <div class="col-12">
+        </section>
 
-                    <div class="text-center bg-white p-5 rounded-4">
+        <!-- =================================================
+             18. CATÁLOGO Y BUSCADOR
+        ================================================= -->
 
-                        <i class="bi bi-basket3 fs-1 text-secondary"></i>
+        <section id="productos" class="mt-5">
 
-                        <h4 class="mt-3 fw-bold">
-                            Próximamente tendremos productos
-                        </h4>
+            <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
 
-                        <p class="text-secondary">
-                            Estamos preparando nuestro catálogo para ti.
-                        </p>
+                <div>
+                    <h2 class="section-title mb-1">
+                        Nuestros productos
+                    </h2>
+
+                    <p class="section-subtitle mb-0">
+                        Descubre lo que tenemos disponible para ti.
+                    </p>
+                </div>
+
+                <form
+                    method="GET"
+                    action="index.php"
+                    class="search-box d-flex"
+                    id="product-search"
+                >
+
+                    <?php if ($categoriaId !== null): ?>
+                        <input
+                            type="hidden"
+                            name="categoria"
+                            value="<?= (int)$categoriaId ?>"
+                        >
+                    <?php endif; ?>
+
+                    <input
+                        type="search"
+                        name="buscar"
+                        id="search-input"
+                        class="form-control"
+                        placeholder="Buscar producto..."
+                        value="<?= escapar($busqueda) ?>"
+                        autocomplete="off"
+                    >
+
+                    <button class="btn btn-success" type="submit" aria-label="Buscar">
+                        <i class="bi bi-search"></i>
+                    </button>
+
+                    <?php if ($busqueda !== ''): ?>
+                        <a
+                            href="<?= escapar(urlCategoria($categoriaId, '')) ?>"
+                            class="btn btn-outline-secondary ms-1"
+                            title="Limpiar búsqueda"
+                        >
+                            <i class="bi bi-x-lg"></i>
+                        </a>
+                    <?php endif; ?>
+
+                </form>
+
+            </div>
+
+            <p
+                id="results-count"
+                class="text-secondary small"
+                aria-live="polite"
+                <?= $busqueda === '' && $categoriaId === null ? 'hidden' : '' ?>
+            >
+                    <?= count($productos) ?> resultado(s).
+
+                    <?php if ($busqueda !== ''): ?>
+                        Búsqueda: «<?= escapar($busqueda) ?>».
+                    <?php endif; ?>
+
+            </p>
+
+            <!-- LISTADO DE PRODUCTOS -->
+
+            <div
+                id="product-list"
+                class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-4"
+                aria-live="polite"
+            >
+
+                <?php if (!empty($productos)): ?>
+
+                    <?php foreach ($productos as $producto): ?>
+
+                        <div class="col">
+
+                            <article class="product-card">
+
+                                <!-- Imagen -->
+
+                                <div class="product-image-container">
+
+                                    <?php if (!empty($producto['imagen'])): ?>
+
+                                        <img
+                                            src="assets/uploads/<?= escapar($producto['imagen']) ?>"
+                                            class="product-image"
+                                            alt="<?= escapar($producto['nombre']) ?>"
+                                        >
+
+                                    <?php else: ?>
+
+                                        <i class="bi bi-box-seam product-placeholder"></i>
+
+                                    <?php endif; ?>
+
+                                </div>
+
+                                <!-- Información -->
+
+                                <div class="product-info">
+
+                                    <span class="product-category">
+                                        <?= escapar($producto['categoria'] ?? 'Producto') ?>
+                                    </span>
+
+                                    <h3 class="product-name">
+                                        <?= escapar($producto['nombre']) ?>
+                                    </h3>
+
+                                    <p class="product-description">
+                                        <?= escapar($producto['descripcion'] ?: 'Consulta los detalles de este producto.') ?>
+                                    </p>
+
+                                    <div class="product-price">
+                                        L <?= number_format((float)$producto['precio'], 2) ?>
+                                    </div>
+
+                                    <!-- Disponibilidad -->
+
+                                    <?php if ((int)$producto['existencia'] > 0): ?>
+
+                                        <div class="stock-label">
+                                            <i class="bi bi-check-circle-fill text-success"></i>
+                                            Disponible
+                                        </div>
+
+                                        <!-- La acción de agregar se conectará al revisar carrito.php -->
+                                        <button
+                                            type="button"
+                                            class="btn-product"
+                                            disabled
+                                            title="Se habilitará al conectar el carrito"
+                                        >
+                                            <i class="bi bi-cart-plus"></i>
+                                            Próximamente: agregar al carrito
+                                        </button>
+
+                                    <?php else: ?>
+
+                                        <div class="stock-label text-danger">
+                                            Producto agotado
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            class="btn-product"
+                                            disabled
+                                        >
+                                            No disponible
+                                        </button>
+
+                                    <?php endif; ?>
+
+                                </div>
+
+                            </article>
+
+                        </div>
+
+                    <?php endforeach; ?>
+
+                <?php else: ?>
+
+                    <!-- No hay productos o no coinciden con la búsqueda -->
+
+                    <div class="col-12">
+
+                        <div class="empty-results">
+
+                            <i class="bi bi-search fs-1 text-secondary"></i>
+
+                            <h4 class="mt-3 fw-bold">
+                                No encontramos productos
+                            </h4>
+
+                            <p class="text-secondary">
+                                Prueba con otra búsqueda o selecciona otra categoría.
+                            </p>
+
+                            <a href="index.php" class="btn btn-success">
+                                Ver todos los productos
+                            </a>
+
+                        </div>
 
                     </div>
 
-                </div>
+                <?php endif; ?>
 
-            <?php endif; ?>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- =================================================
+         19. PIE DE PÁGINA
+    ================================================= -->
+
+    <footer>
+
+        <div class="container text-center">
+
+            <h5 class="footer-title">
+                <?= escapar($nombreNegocio) ?>
+            </h5>
+
+            <p class="text-secondary mb-1">
+                Tu tienda de confianza.
+            </p>
+
+            <small class="text-secondary">
+                © <?= date('Y') ?> Todos los derechos reservados.
+            </small>
 
         </div>
 
-    </section>
+    </footer>
 
-</main>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const searchForm = document.getElementById('product-search');
+        const searchInput = document.getElementById('search-input');
+        const productList = document.getElementById('product-list');
+        const resultsCount = document.getElementById('results-count');
+        const categoryInput = searchForm.querySelector('input[name="categoria"]');
+        let searchTimer;
+        let activeRequest = 0;
 
+        function createElement(tag, className, text) {
+            const element = document.createElement(tag);
+            if (className) element.className = className;
+            if (text !== undefined) element.textContent = text;
+            return element;
+        }
 
-<!-- PIE DE PAGINA -->
+        function renderProducts(products) {
+            productList.replaceChildren();
 
-<footer>
+            if (products.length === 0) {
+                const column = createElement('div', 'col-12');
+                const empty = createElement('div', 'empty-results');
+                empty.append(
+                    createElement('i', 'bi bi-search fs-1 text-secondary'),
+                    createElement('h4', 'mt-3 fw-bold', 'No encontramos productos'),
+                    createElement('p', 'text-secondary', 'Prueba con otra búsqueda o selecciona otra categoría.')
+                );
 
-    <div class="container text-center">
+                const clearButton = createElement('button', 'btn btn-success', 'Ver todos los productos');
+                clearButton.type = 'button';
+                clearButton.dataset.clearSearch = 'true';
+                empty.append(clearButton);
+                column.append(empty);
+                productList.append(column);
+                return;
+            }
 
-        <h5 class="footer-title">
-            <?= htmlspecialchars($nombreNegocio) ?>
-        </h5>
+            products.forEach((product) => {
+                const column = createElement('div', 'col');
+                const card = createElement('article', 'product-card');
+                const imageContainer = createElement('div', 'product-image-container');
+                const imageName = String(product.imagen || '');
 
-        <p class="text-secondary mb-1">
-            Tu tienda de confianza.
-        </p>
+                if (imageName) {
+                    const image = createElement('img', 'product-image');
+                    image.src = 'assets/uploads/' + encodeURIComponent(imageName);
+                    image.alt = product.nombre || '';
+                    imageContainer.append(image);
+                } else {
+                    imageContainer.append(createElement('i', 'bi bi-box-seam product-placeholder'));
+                }
 
-        <small class="text-secondary">
-            © <?= date('Y') ?> Todos los derechos reservados.
-        </small>
+                const info = createElement('div', 'product-info');
+                info.append(
+                    createElement('span', 'product-category', product.categoria || 'Producto'),
+                    createElement('h3', 'product-name', product.nombre || ''),
+                    createElement('p', 'product-description', product.descripcion || 'Consulta los detalles de este producto.')
+                );
 
-    </div>
+                const price = Number(product.precio);
+                info.append(createElement('div', 'product-price', 'L ' + (Number.isFinite(price) ? price.toFixed(2) : '0.00')));
 
-</footer>
+                const available = Number(product.existencia) > 0;
+                const stock = createElement(
+                    'div',
+                    available ? 'stock-label' : 'stock-label text-danger',
+                    available ? 'Disponible' : 'Producto agotado'
+                );
+                if (available) {
+                    stock.prepend(createElement('i', 'bi bi-check-circle-fill text-success'));
+                    stock.firstChild.insertAdjacentText('afterend', ' ');
+                }
+                info.append(stock);
+
+                const button = createElement(
+                    'button',
+                    'btn-product',
+                    available ? 'Próximamente: agregar al carrito' : 'No disponible'
+                );
+                button.type = 'button';
+                button.disabled = true;
+                if (available) button.title = 'Se habilitará al conectar el carrito';
+                info.append(button);
+
+                card.append(imageContainer, info);
+                column.append(card);
+                productList.append(column);
+            });
+        }
+
+        async function searchProducts() {
+            const requestId = ++activeRequest;
+            const query = searchInput.value.trim();
+            const url = new URL(searchForm.action, window.location.href);
+            url.searchParams.set('ajax', 'productos');
+            url.searchParams.delete('buscar');
+            if (query) url.searchParams.set('buscar', query);
+            if (categoryInput && categoryInput.value) {
+                url.searchParams.set('categoria', categoryInput.value);
+            }
+
+            const pageUrl = new URL(window.location.href);
+            pageUrl.searchParams.delete('buscar');
+            pageUrl.searchParams.delete('ajax');
+            if (query) pageUrl.searchParams.set('buscar', query);
+            pageUrl.hash = 'productos';
+            window.history.replaceState(null, '', pageUrl.pathname + pageUrl.search + pageUrl.hash);
+
+            document.querySelectorAll('.category-chip').forEach((link) => {
+                const categoryUrl = new URL(link.href, window.location.href);
+                categoryUrl.searchParams.delete('buscar');
+                if (query) categoryUrl.searchParams.set('buscar', query);
+                link.href = categoryUrl.pathname + categoryUrl.search;
+            });
+
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Error al buscar productos.');
+                if (requestId !== activeRequest) return;
+
+                renderProducts(data.productos);
+                resultsCount.hidden = !query && !categoryInput;
+                resultsCount.textContent = data.productos.length + ' resultado(s).' +
+                    (query ? ' Búsqueda: «' + query + '».' : '');
+            } catch (error) {
+                if (requestId !== activeRequest) return;
+                productList.replaceChildren();
+                const message = createElement('p', 'col-12 text-danger', error.message);
+                message.setAttribute('role', 'alert');
+                productList.append(message);
+            }
+        }
+
+        searchInput.addEventListener('input', () => {
+            window.clearTimeout(searchTimer);
+            searchTimer = window.setTimeout(searchProducts, 250);
+        });
+
+        searchForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            window.clearTimeout(searchTimer);
+            searchProducts();
+        });
+
+        productList.addEventListener('click', (event) => {
+            if (event.target.closest('[data-clear-search]')) {
+                searchInput.value = '';
+                searchProducts();
+            }
+        });
+    </script>
 
 </body>
 </html>
