@@ -3,11 +3,20 @@
  * TIENDA EN LÍNEA
  * Archivo: index.php
  * Funciones: mostrar catálogo, filtrar por categoría y buscar productos.
- * El funcionamiento del carrito se conectará después de revisar carrito.php.
+ * Incluye catálogo, búsqueda en vivo y acceso al carrito.
  */
 
 session_start();
 require_once 'config/conexion.php';
+
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+$tokenCsrf = $_SESSION['csrf_token'];
+$cantidadCarrito = isset($_SESSION['carrito']) && is_array($_SESSION['carrito'])
+    ? array_sum(array_map('intval', $_SESSION['carrito']))
+    : 0;
 
 /* =========================================================
    1. CONFIGURACIÓN GENERAL
@@ -172,6 +181,7 @@ function urlCategoria(?int $id, string $busqueda): string
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="<?= escapar($tokenCsrf) ?>">
 
     <title><?= escapar($nombreNegocio) ?> | Tienda en línea</title>
 
@@ -523,7 +533,7 @@ function urlCategoria(?int $id, string $busqueda): string
 
                 <a href="carrito.php" class="btn-cart">
                     <i class="bi bi-cart3"></i>
-                    Mi carrito
+                    Mi carrito (<?= (int)$cantidadCarrito ?>)
                 </a>
             </div>
 
@@ -733,16 +743,15 @@ function urlCategoria(?int $id, string $busqueda): string
                                             Disponible
                                         </div>
 
-                                        <!-- La acción de agregar se conectará al revisar carrito.php -->
-                                        <button
-                                            type="button"
-                                            class="btn-product"
-                                            disabled
-                                            title="Se habilitará al conectar el carrito"
-                                        >
-                                            <i class="bi bi-cart-plus"></i>
-                                            Próximamente: agregar al carrito
-                                        </button>
+                                        <form method="POST" action="carrito.php">
+                                            <input type="hidden" name="csrf_token" value="<?= escapar($tokenCsrf) ?>">
+                                            <input type="hidden" name="accion" value="agregar">
+                                            <input type="hidden" name="producto_id" value="<?= (int)$producto['id'] ?>">
+                                            <button type="submit" class="btn-product">
+                                                <i class="bi bi-cart-plus"></i>
+                                                Agregar al carrito
+                                            </button>
+                                        </form>
 
                                     <?php else: ?>
 
@@ -843,6 +852,14 @@ function urlCategoria(?int $id, string $busqueda): string
             return element;
         }
 
+        function createHiddenInput(name, value) {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = value;
+            return input;
+        }
+
         function renderProducts(products) {
             productList.replaceChildren();
 
@@ -901,15 +918,29 @@ function urlCategoria(?int $id, string $busqueda): string
                 }
                 info.append(stock);
 
-                const button = createElement(
-                    'button',
-                    'btn-product',
-                    available ? 'Próximamente: agregar al carrito' : 'No disponible'
-                );
-                button.type = 'button';
-                button.disabled = true;
-                if (available) button.title = 'Se habilitará al conectar el carrito';
-                info.append(button);
+                const button = createElement('button', 'btn-product');
+                button.type = available ? 'submit' : 'button';
+                button.disabled = !available;
+
+                if (available) {
+                    button.append(
+                        createElement('i', 'bi bi-cart-plus'),
+                        document.createTextNode(' Agregar al carrito')
+                    );
+                    const addForm = document.createElement('form');
+                    addForm.method = 'POST';
+                    addForm.action = 'carrito.php';
+                    addForm.append(
+                        createHiddenInput('csrf_token', document.querySelector('meta[name="csrf-token"]').content),
+                        createHiddenInput('accion', 'agregar'),
+                        createHiddenInput('producto_id', product.id)
+                    );
+                    addForm.append(button);
+                    info.append(addForm);
+                } else {
+                    button.textContent = 'No disponible';
+                    info.append(button);
+                }
 
                 card.append(imageContainer, info);
                 column.append(card);

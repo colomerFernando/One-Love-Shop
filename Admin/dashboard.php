@@ -101,6 +101,10 @@ $ventas = $conexion->query(
                 Administrar productos
             </a>
 
+            <a href="configuracion.php" class="btn btn-outline-success">
+                Configurar negocio y WhatsApp
+            </a>
+
         </div>
 
     </div>
