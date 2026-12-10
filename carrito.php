@@ -21,15 +21,14 @@ function redirigirCarrito(): void
     exit;
 }
 
-$nombreNegocio = 'Mi Tienda';
+$nombreNegocio = 'PIDEYA';
 $telefonoNegocio = '';
 try {
     $consultaConfiguracion = $conexion->query(
-        'SELECT nombre_negocio, telefono_whatsapp FROM configuracion LIMIT 1'
+        'SELECT telefono_whatsapp FROM configuracion LIMIT 1'
     );
     $configuracion = $consultaConfiguracion->fetch();
     if ($configuracion) {
-        $nombreNegocio = $configuracion['nombre_negocio'] ?: $nombreNegocio;
         $telefonoNegocio = (string)($configuracion['telefono_whatsapp'] ?? '');
     }
 } catch (PDOException $e) {
@@ -367,19 +366,24 @@ $tokenCsrf = $_SESSION['csrf_token'];
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Mi carrito | Tienda en línea</title>
+    <title>PIDEYA | Mi carrito</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <style>
         body { background: #f7f9f8; color: #202923; font-family: Arial, sans-serif; }
         .navbar, .cart-panel { background: #fff; }
         .navbar { border-bottom: 1px solid #edf0ed; padding: 15px 0; }
-        .logo { color: #126b40; font-size: 23px; font-weight: 800; text-decoration: none; }
+        .logo { color: #4a0d12; font-size: 23px; font-weight: 800; text-decoration: none; }
         .cart-panel { border: 1px solid #edf0ed; border-radius: 15px; }
         .product-image { width: 68px; height: 68px; object-fit: contain; border-radius: 8px; background: #f6f8f6; }
         .quantity-form { display: inline-flex; align-items: center; gap: 7px; }
         .quantity-form input { width: 68px; text-align: center; }
-        .total { color: #198754; font-size: 1.5rem; font-weight: 800; }
+        .total { color: #721c24; font-size: 1.5rem; font-weight: 800; }
+        .btn-success,
+        .btn-outline-success:hover { background: #721c24; border-color: #721c24; color: #fff; }
+        .btn-success:hover { background: #4a0d12; border-color: #4a0d12; }
+        .btn-outline-success { color: #721c24; border-color: #721c24; }
+        .text-success { color: #721c24 !important; }
     </style>
 </head>
 <body>

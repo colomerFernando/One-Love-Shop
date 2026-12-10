@@ -43,7 +43,7 @@ $ventas = $conexion->query(
 
 <nav class="navbar bg-white shadow-sm">
     <div class="container-fluid px-4">
-        <span class="navbar-brand fw-bold">Mi Tienda | Administración</span>
+        <span class="navbar-brand fw-bold">ONE LOVE SHOP | Administración</span>
 
         <a href="logout.php" class="btn btn-outline-danger btn-sm">
             Cerrar sesión

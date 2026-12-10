@@ -79,7 +79,7 @@ CREATE TABLE administradores (
 -- Configuración del negocio
 CREATE TABLE configuracion (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    nombre_negocio VARCHAR(150) DEFAULT 'Mi Tienda',
+    nombre_negocio VARCHAR(150) DEFAULT 'PIDEYA',
     telefono_whatsapp VARCHAR(25),
     direccion TEXT,
     horario TEXT
@@ -97,4 +97,4 @@ INSERT INTO categorias (nombre) VALUES
 INSERT INTO configuracion
 (nombre_negocio, telefono_whatsapp, direccion, horario)
 VALUES
-('Mi Tienda', '', '', '');
+('PIDEYA', '', '', '');

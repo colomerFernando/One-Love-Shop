@@ -104,7 +104,7 @@ body {
 .sidebar a:hover,
 .sidebar a.active {
     background: #e9f7ef;
-    color: #198754;
+    color: #721c24;
 }
 
 .card {
@@ -125,7 +125,7 @@ body {
 <body>
 
 <nav class="navbar bg-white shadow-sm px-3">
-    <span class="navbar-brand fw-bold">Mi Tienda | Administración</span>
+    <span class="navbar-brand fw-bold">PIDEYA | Administración</span>
     <a href="logout.php" class="btn btn-outline-danger btn-sm">
         Cerrar sesión
     </a>

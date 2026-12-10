@@ -22,19 +22,12 @@ $cantidadCarrito = isset($_SESSION['carrito']) && is_array($_SESSION['carrito'])
    1. CONFIGURACIÓN GENERAL
 ========================================================= */
 
-$nombreNegocio = 'Mi Tienda';
+$nombreNegocio = 'PIDEYA';
 
 try {
-    $consultaNegocio = $conexion->query(
-        "SELECT nombre_negocio FROM configuracion LIMIT 1"
-    );
-    $nombreConfigurado = $consultaNegocio->fetchColumn();
-
-    if (!empty($nombreConfigurado)) {
-        $nombreNegocio = $nombreConfigurado;
-    }
+    $conexion->query("UPDATE configuracion SET nombre_negocio = 'PIDEYA'");
 } catch (PDOException $e) {
-    // Si todavía no existe la configuración, se utiliza el nombre predeterminado.
+    // Si todavía no existe la configuración, se utiliza PIDEYA.
 }
 
 /* =========================================================
@@ -203,8 +196,9 @@ function urlCategoria(?int $id, string $busqueda): string
         ================================================= */
 
         :root {
-            --verde: #198754;
-            --verde-oscuro: #126b40;
+            --vino: #721c24;
+            --vino-oscuro: #4a0d12;
+            --fondo-vino-claro: #f8ecee;
             --fondo: #f7f9f8;
             --texto: #202923;
             --gris: #748078;
@@ -231,7 +225,7 @@ function urlCategoria(?int $id, string $busqueda): string
         }
 
         .logo {
-            color: var(--verde-oscuro);
+            color: var(--vino-oscuro);
             font-size: 23px;
             font-weight: 800;
             text-decoration: none;
@@ -248,7 +242,7 @@ function urlCategoria(?int $id, string $busqueda): string
 
         .btn-cart,
         .btn-shop {
-            background: var(--verde);
+            background: var(--vino);
             color: #fff;
             border-radius: 9px;
             font-weight: 700;
@@ -261,7 +255,7 @@ function urlCategoria(?int $id, string $busqueda): string
 
         .btn-cart:hover,
         .btn-shop:hover {
-            background: var(--verde-oscuro);
+            background: var(--vino-oscuro);
             color: #fff;
         }
 
@@ -272,9 +266,9 @@ function urlCategoria(?int $id, string $busqueda): string
         .hero {
             margin-top: 35px;
             padding: 65px 30px;
-            border: 1px solid #e1eee5;
+            border: 1px solid #ecd8dc;
             border-radius: 20px;
-            background: linear-gradient(120deg, #e5f5eb, #f4faf6);
+            background: linear-gradient(120deg, #f3e1e4, #fbf5f6);
         }
 
         .hero-label {
@@ -283,7 +277,7 @@ function urlCategoria(?int $id, string $busqueda): string
             padding: 8px 15px;
             border-radius: 30px;
             background: #fff;
-            color: var(--verde);
+            color: var(--vino);
             font-size: 13px;
             font-weight: bold;
         }
@@ -332,8 +326,8 @@ function urlCategoria(?int $id, string $busqueda): string
 
         .category-chip:hover,
         .category-chip.active {
-            border-color: var(--verde);
-            background: var(--verde);
+            border-color: var(--vino);
+            background: var(--vino);
             color: #fff;
         }
 
@@ -408,7 +402,7 @@ function urlCategoria(?int $id, string $busqueda): string
         }
 
         .product-category {
-            color: var(--verde);
+            color: var(--vino);
             font-size: 11px;
             font-weight: 700;
             letter-spacing: .5px;
@@ -434,7 +428,7 @@ function urlCategoria(?int $id, string $busqueda): string
 
         .product-price {
             margin: 13px 0;
-            color: var(--verde);
+            color: var(--vino);
             font-size: 22px;
             font-weight: 800;
         }
@@ -450,7 +444,7 @@ function urlCategoria(?int $id, string $busqueda): string
             padding: 11px;
             border: 0;
             border-radius: 8px;
-            background: var(--verde);
+            background: var(--vino);
             color: #fff;
             font-weight: 700;
         }
@@ -483,7 +477,7 @@ function urlCategoria(?int $id, string $busqueda): string
         }
 
         .footer-title {
-            color: var(--verde-oscuro);
+            color: var(--vino-oscuro);
             font-weight: 800;
         }
 
