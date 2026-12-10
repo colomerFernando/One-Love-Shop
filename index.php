@@ -22,12 +22,24 @@ $cantidadCarrito = isset($_SESSION['carrito']) && is_array($_SESSION['carrito'])
    1. CONFIGURACIÓN GENERAL
 ========================================================= */
 
-$nombreNegocio = 'PIDEYA';
+$nombreNegocio = 'ONE LOVE SHOP';
 
 try {
-    $conexion->query("UPDATE configuracion SET nombre_negocio = 'PIDEYA'");
+    $conexion->query(
+        "UPDATE configuracion
+        SET nombre_negocio = 'ONE LOVE SHOP'
+        WHERE nombre_negocio = 'PIDEYA'"
+    );
+    $consultaNegocio = $conexion->query(
+        "SELECT nombre_negocio FROM configuracion LIMIT 1"
+    );
+    $nombreConfigurado = $consultaNegocio->fetchColumn();
+
+    if (!empty($nombreConfigurado)) {
+        $nombreNegocio = $nombreConfigurado;
+    }
 } catch (PDOException $e) {
-    // Si todavía no existe la configuración, se utiliza PIDEYA.
+    // Si todavía no existe la configuración, se utiliza ONE LOVE SHOP.
 }
 
 /* =========================================================
@@ -119,6 +131,22 @@ try {
     $consultaProductos = $conexion->prepare($sqlProductos);
     $consultaProductos->execute($parametros);
     $productos = $consultaProductos->fetchAll(PDO::FETCH_ASSOC);
+
+    $consultaVariantes = $conexion->query("
+        SELECT id, producto_id, nombre, precio
+        FROM producto_variantes
+        WHERE estado = 1
+        ORDER BY id ASC
+    ");
+    $variantesPorProducto = [];
+    foreach ($consultaVariantes->fetchAll(PDO::FETCH_ASSOC) as $variante) {
+        $variantesPorProducto[(int)$variante['producto_id']][] = $variante;
+    }
+
+    foreach ($productos as &$producto) {
+        $producto['variantes'] = $variantesPorProducto[(int)$producto['id']] ?? [];
+    }
+    unset($producto);
 } catch (PDOException $e) {
     if (!$esSolicitudAjax) {
         throw $e;
@@ -724,8 +752,13 @@ function urlCategoria(?int $id, string $busqueda): string
                                         <?= escapar($producto['descripcion'] ?: 'Consulta los detalles de este producto.') ?>
                                     </p>
 
-                                    <div class="product-price">
-                                        L <?= number_format((float)$producto['precio'], 2) ?>
+                                    <?php
+                                    $precioMostrado = !empty($producto['variantes'])
+                                        ? (float)$producto['variantes'][0]['precio']
+                                        : (float)$producto['precio'];
+                                    ?>
+                                    <div class="product-price" data-product-price>
+                                        L <?= number_format($precioMostrado, 2) ?>
                                     </div>
 
                                     <!-- Disponibilidad -->
@@ -741,6 +774,23 @@ function urlCategoria(?int $id, string $busqueda): string
                                             <input type="hidden" name="csrf_token" value="<?= escapar($tokenCsrf) ?>">
                                             <input type="hidden" name="accion" value="agregar">
                                             <input type="hidden" name="producto_id" value="<?= (int)$producto['id'] ?>">
+                                            <?php if (!empty($producto['variantes'])): ?>
+                                                <select
+                                                    name="variante_id"
+                                                    class="form-select form-select-sm mb-2"
+                                                    data-variant-select
+                                                    aria-label="Selecciona una opción"
+                                                >
+                                                    <?php foreach ($producto['variantes'] as $variante): ?>
+                                                        <option
+                                                            value="<?= (int)$variante['id'] ?>"
+                                                            data-price="<?= escapar((string)$variante['precio']) ?>"
+                                                        >
+                                                            <?= escapar($variante['nombre']) ?> — L <?= number_format((float)$variante['precio'], 2) ?>
+                                                        </option>
+                                                    <?php endforeach; ?>
+                                                </select>
+                                            <?php endif; ?>
                                             <button type="submit" class="btn-product">
                                                 <i class="bi bi-cart-plus"></i>
                                                 Agregar al carrito
@@ -835,9 +885,17 @@ function urlCategoria(?int $id, string $busqueda): string
         const searchInput = document.getElementById('search-input');
         const productList = document.getElementById('product-list');
         const resultsCount = document.getElementById('results-count');
-        const categoryInput = searchForm.querySelector('input[name="categoria"]');
+        let categoryInput = searchForm.querySelector('input[name="categoria"]');
         let searchTimer;
         let activeRequest = 0;
+
+        document.querySelectorAll('[data-variant-select]').forEach((select) => {
+            select.addEventListener('change', () => {
+                const selected = select.options[select.selectedIndex];
+                const price = select.closest('.product-info').querySelector('[data-product-price]');
+                price.textContent = 'L ' + Number(selected.dataset.price).toFixed(2);
+            });
+        });
 
         function createElement(tag, className, text) {
             const element = document.createElement(tag);
@@ -897,7 +955,8 @@ function urlCategoria(?int $id, string $busqueda): string
                     createElement('p', 'product-description', product.descripcion || 'Consulta los detalles de este producto.')
                 );
 
-                const price = Number(product.precio);
+                const variants = Array.isArray(product.variantes) ? product.variantes : [];
+                const price = Number(variants.length ? variants[0].precio : product.precio);
                 info.append(createElement('div', 'product-price', 'L ' + (Number.isFinite(price) ? price.toFixed(2) : '0.00')));
 
                 const available = Number(product.existencia) > 0;
@@ -929,6 +988,29 @@ function urlCategoria(?int $id, string $busqueda): string
                         createHiddenInput('accion', 'agregar'),
                         createHiddenInput('producto_id', product.id)
                     );
+
+                    if (variants.length) {
+                        const variantSelect = createElement('select', 'form-select form-select-sm mb-2');
+                        variantSelect.name = 'variante_id';
+                        variantSelect.setAttribute('aria-label', 'Selecciona una opción');
+                        variants.forEach((variant) => {
+                            const option = createElement(
+                                'option',
+                                '',
+                                variant.nombre + ' — L ' + Number(variant.precio).toFixed(2)
+                            );
+                            option.value = variant.id;
+                            option.dataset.price = variant.precio;
+                            variantSelect.append(option);
+                        });
+                        addForm.append(variantSelect);
+
+                        const priceElement = info.querySelector('.product-price');
+                        variantSelect.addEventListener('change', () => {
+                            const selected = variantSelect.options[variantSelect.selectedIndex];
+                            priceElement.textContent = 'L ' + Number(selected.dataset.price).toFixed(2);
+                        });
+                    }
                     addForm.append(button);
                     info.append(addForm);
                 } else {
@@ -955,10 +1037,13 @@ function urlCategoria(?int $id, string $busqueda): string
 
             const pageUrl = new URL(window.location.href);
             pageUrl.searchParams.delete('buscar');
+            pageUrl.searchParams.delete('categoria');
             pageUrl.searchParams.delete('ajax');
             if (query) pageUrl.searchParams.set('buscar', query);
-            pageUrl.hash = 'productos';
-            window.history.replaceState(null, '', pageUrl.pathname + pageUrl.search + pageUrl.hash);
+            if (categoryInput && categoryInput.value) {
+                pageUrl.searchParams.set('categoria', categoryInput.value);
+            }
+            window.history.replaceState(null, '', pageUrl.pathname + pageUrl.search);
 
             document.querySelectorAll('.category-chip').forEach((link) => {
                 const categoryUrl = new URL(link.href, window.location.href);
@@ -995,6 +1080,35 @@ function urlCategoria(?int $id, string $busqueda): string
             event.preventDefault();
             window.clearTimeout(searchTimer);
             searchProducts();
+        });
+
+        document.querySelectorAll('.category-chip').forEach((link) => {
+            link.addEventListener('click', (event) => {
+                event.preventDefault();
+
+                const categoryUrl = new URL(link.href, window.location.href);
+                const categoryValue = categoryUrl.searchParams.get('categoria');
+
+                if (categoryValue) {
+                    if (!categoryInput) {
+                        categoryInput = document.createElement('input');
+                        categoryInput.type = 'hidden';
+                        categoryInput.name = 'categoria';
+                        searchForm.prepend(categoryInput);
+                    }
+                    categoryInput.value = categoryValue;
+                } else if (categoryInput) {
+                    categoryInput.remove();
+                    categoryInput = null;
+                }
+
+                document.querySelectorAll('.category-chip').forEach((chip) => {
+                    chip.classList.toggle('active', chip === link);
+                });
+
+                window.clearTimeout(searchTimer);
+                searchProducts();
+            });
         });
 
         productList.addEventListener('click', (event) => {

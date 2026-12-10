@@ -103,8 +103,19 @@ body {
 
 .sidebar a:hover,
 .sidebar a.active {
-    background: #e9f7ef;
+    background: #f3e1e4;
     color: #721c24;
+}
+
+.btn-success {
+    background: #721c24;
+    border-color: #721c24;
+}
+
+.btn-success:hover,
+.btn-success:focus {
+    background: #4a0d12;
+    border-color: #4a0d12;
 }
 
 .card {
@@ -125,7 +136,7 @@ body {
 <body>
 
 <nav class="navbar bg-white shadow-sm px-3">
-    <span class="navbar-brand fw-bold">PIDEYA | Administración</span>
+    <span class="navbar-brand fw-bold">ONE LOVE SHOP | Administración</span>
     <a href="logout.php" class="btn btn-outline-danger btn-sm">
         Cerrar sesión
     </a>

@@ -15,20 +15,57 @@ function escaparCarrito($valor): string
     return htmlspecialchars((string)($valor ?? ''), ENT_QUOTES, 'UTF-8');
 }
 
+function claveCarrito(int $productoId, int $varianteId = 0): string
+{
+    return $varianteId > 0
+        ? $productoId . ':' . $varianteId
+        : (string)$productoId;
+}
+
+function parsearClaveCarrito($clave): ?array
+{
+    $partes = explode(':', (string)$clave);
+    if (count($partes) < 1 || count($partes) > 2) {
+        return null;
+    }
+
+    $productoId = filter_var($partes[0], FILTER_VALIDATE_INT);
+    $varianteId = count($partes) === 2
+        ? filter_var($partes[1], FILTER_VALIDATE_INT)
+        : 0;
+
+    if (
+        $productoId === false
+        || $productoId < 1
+        || $varianteId === false
+        || $varianteId < 0
+    ) {
+        return null;
+    }
+
+    return [$productoId, $varianteId];
+}
+
 function redirigirCarrito(): void
 {
     header('Location: carrito.php');
     exit;
 }
 
-$nombreNegocio = 'PIDEYA';
+$nombreNegocio = 'ONE LOVE SHOP';
 $telefonoNegocio = '';
 try {
+    $conexion->query(
+        "UPDATE configuracion
+        SET nombre_negocio = 'ONE LOVE SHOP'
+        WHERE nombre_negocio = 'PIDEYA'"
+    );
     $consultaConfiguracion = $conexion->query(
-        'SELECT telefono_whatsapp FROM configuracion LIMIT 1'
+        'SELECT nombre_negocio, telefono_whatsapp FROM configuracion LIMIT 1'
     );
     $configuracion = $consultaConfiguracion->fetch();
     if ($configuracion) {
+        $nombreNegocio = $configuracion['nombre_negocio'] ?: $nombreNegocio;
         $telefonoNegocio = (string)($configuracion['telefono_whatsapp'] ?? '');
     }
 } catch (PDOException $e) {
@@ -36,12 +73,13 @@ try {
 }
 
 $carrito = [];
-foreach ($_SESSION['carrito'] as $id => $cantidad) {
-    $idValido = filter_var($id, FILTER_VALIDATE_INT);
+foreach ($_SESSION['carrito'] as $clave => $cantidad) {
+    $datosClave = parsearClaveCarrito($clave);
     $cantidadValida = filter_var($cantidad, FILTER_VALIDATE_INT);
 
-    if ($idValido && $idValido > 0 && $cantidadValida && $cantidadValida > 0) {
-        $carrito[$idValido] = $cantidadValida;
+    if ($datosClave && $cantidadValida && $cantidadValida > 0) {
+        [$productoId, $varianteId] = $datosClave;
+        $carrito[claveCarrito($productoId, $varianteId)] = $cantidadValida;
     }
 }
 $_SESSION['carrito'] = $carrito;
@@ -55,6 +93,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $accion = (string)($_POST['accion'] ?? '');
     $productoId = filter_var($_POST['producto_id'] ?? null, FILTER_VALIDATE_INT);
+    $varianteId = filter_var($_POST['variante_id'] ?? 0, FILTER_VALIDATE_INT);
 
     if (isset($_POST['cliente']) || isset($_POST['telefono']) || isset($_POST['hora_recogida'])) {
         $_SESSION['datos_cliente_carrito'] = [
@@ -65,7 +104,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($accion === 'agregar' || $accion === 'actualizar') {
-        if (!$productoId || $productoId < 1) {
+        if (
+            !$productoId
+            || $productoId < 1
+            || $varianteId === false
+            || $varianteId < 0
+        ) {
             $_SESSION['mensaje_carrito'] = ['tipo' => 'danger', 'texto' => 'El producto seleccionado no es válido.'];
             redirigirCarrito();
         }
@@ -83,8 +127,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirigirCarrito();
         }
 
+        if ($varianteId > 0) {
+            $consultaVariante = $conexion->prepare("
+                SELECT id
+                FROM producto_variantes
+                WHERE id = ? AND producto_id = ? AND estado = 1
+            ");
+            $consultaVariante->execute([$varianteId, $productoId]);
+            if (!$consultaVariante->fetch()) {
+                $_SESSION['mensaje_carrito'] = ['tipo' => 'danger', 'texto' => 'La opción seleccionada ya no está disponible.'];
+                redirigirCarrito();
+            }
+        }
+
         $existencia = (int)$producto['existencia'];
-        $cantidadActual = (int)($carrito[$productoId] ?? 0);
+        $claveCarrito = claveCarrito($productoId, $varianteId);
+        $cantidadActual = (int)($carrito[$claveCarrito] ?? 0);
 
         if ($accion === 'agregar') {
             $cantidadNueva = $cantidadActual + 1;
@@ -119,15 +177,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirigirCarrito();
         }
 
-        $_SESSION['carrito'][$productoId] = $cantidadNueva;
+        $_SESSION['carrito'][$claveCarrito] = $cantidadNueva;
         unset($_SESSION['pedido_confirmado']);
         $_SESSION['mensaje_carrito'] = ['tipo' => 'success', 'texto' => 'Producto agregado al carrito.'];
         redirigirCarrito();
     }
 
     if ($accion === 'eliminar') {
-        if ($productoId && $productoId > 0) {
-            unset($_SESSION['carrito'][$productoId]);
+        if (
+            $productoId
+            && $productoId > 0
+            && $varianteId !== false
+            && $varianteId >= 0
+        ) {
+            unset($_SESSION['carrito'][claveCarrito($productoId, $varianteId)]);
         }
         $_SESSION['mensaje_carrito'] = ['tipo' => 'info', 'texto' => 'Producto eliminado del carrito.'];
         redirigirCarrito();
@@ -183,8 +246,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirigirCarrito();
         }
 
-        $ids = array_keys($carrito);
-        $marcadores = implode(',', array_fill(0, count($ids), '?'));
+        $datosCarrito = [];
+        $idsProductos = [];
+        $idsVariantes = [];
+        foreach ($carrito as $clave => $cantidad) {
+            $datosClave = parsearClaveCarrito($clave);
+            if (!$datosClave) {
+                throw new RuntimeException('Uno o más productos dejaron de estar disponibles.');
+            }
+            [$productoId, $varianteId] = $datosClave;
+            $datosCarrito[$clave] = [
+                'producto_id' => $productoId,
+                'variante_id' => $varianteId,
+                'cantidad' => $cantidad,
+            ];
+            $idsProductos[$productoId] = $productoId;
+            if ($varianteId > 0) {
+                $idsVariantes[$varianteId] = $varianteId;
+            }
+        }
+
+        $idsProductos = array_values($idsProductos);
+        $idsVariantes = array_values($idsVariantes);
+        $marcadores = implode(',', array_fill(0, count($idsProductos), '?'));
 
         try {
             $conexion->beginTransaction();
@@ -195,22 +279,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 WHERE id IN ($marcadores)
                 FOR UPDATE
             ");
-            $consultaProductos->execute($ids);
+                $consultaProductos->execute($idsProductos);
             $productos = $consultaProductos->fetchAll();
             $productosPorId = [];
             foreach ($productos as $producto) {
                 $productosPorId[(int)$producto['id']] = $producto;
             }
 
-            if (count($productosPorId) !== count($carrito)) {
+                $variantesPorId = [];
+                if ($idsVariantes) {
+                    $marcadoresVariantes = implode(',', array_fill(0, count($idsVariantes), '?'));
+                    $consultaVariantes = $conexion->prepare("
+                        SELECT id, producto_id, nombre, precio
+                        FROM producto_variantes
+                        WHERE id IN ($marcadoresVariantes) AND estado = 1
+                        FOR UPDATE
+                    ");
+                    $consultaVariantes->execute($idsVariantes);
+                    foreach ($consultaVariantes->fetchAll() as $variante) {
+                        $variantesPorId[(int)$variante['id']] = $variante;
+                    }
+                }
+
+            if (count($productosPorId) !== count($idsProductos)) {
+                throw new RuntimeException('Uno o más productos dejaron de estar disponibles.');
+            }
+
+            if (count($variantesPorId) !== count($idsVariantes)) {
                 throw new RuntimeException('Uno o más productos dejaron de estar disponibles.');
             }
 
             $subtotalCentavos = 0;
             $lineasPedido = [];
-            foreach ($carrito as $id => $cantidad) {
+            foreach ($datosCarrito as $datos) {
+                $id = $datos['producto_id'];
+                $varianteId = $datos['variante_id'];
+                $cantidad = $datos['cantidad'];
                 $producto = $productosPorId[$id] ?? null;
                 if (!$producto || (int)$producto['estado'] !== 1) {
+                    throw new RuntimeException('Uno o más productos dejaron de estar disponibles.');
+                }
+
+                $variante = $varianteId > 0
+                    ? ($variantesPorId[$varianteId] ?? null)
+                    : null;
+                if (
+                    $varianteId > 0
+                    && (!$variante || (int)$variante['producto_id'] !== $id)
+                ) {
                     throw new RuntimeException('Uno o más productos dejaron de estar disponibles.');
                 }
 
@@ -220,12 +336,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     );
                 }
 
-                $precioCentavos = (int)round((float)$producto['precio'] * 100);
+                $precioCentavos = (int)round(
+                    (float)($variante ? $variante['precio'] : $producto['precio']) * 100
+                );
                 $lineaCentavos = $precioCentavos * $cantidad;
                 $subtotalCentavos += $lineaCentavos;
                 $lineasPedido[] = [
                     'id' => $id,
-                    'nombre' => $producto['nombre'],
+                    'nombre' => $variante
+                        ? $producto['nombre'] . ' - ' . $variante['nombre']
+                        : $producto['nombre'],
                     'cantidad' => $cantidad,
                     'precio_centavos' => $precioCentavos,
                     'subtotal_centavos' => $lineaCentavos,
@@ -330,22 +450,75 @@ $subtotalCentavos = 0;
 $hayProductosNoDisponibles = false;
 
 if ($carrito) {
-    $ids = array_keys($carrito);
-    $marcadores = implode(',', array_fill(0, count($ids), '?'));
+    $idsProductos = [];
+    $idsVariantes = [];
+    foreach ($carrito as $clave => $cantidad) {
+        $datosClave = parsearClaveCarrito($clave);
+        if ($datosClave) {
+            [$productoId, $varianteId] = $datosClave;
+            $idsProductos[$productoId] = $productoId;
+            if ($varianteId > 0) {
+                $idsVariantes[$varianteId] = $varianteId;
+            }
+        }
+    }
+
+    $idsProductos = array_values($idsProductos);
+    $idsVariantes = array_values($idsVariantes);
+    $marcadores = implode(',', array_fill(0, count($idsProductos), '?'));
     $consultaProductos = $conexion->prepare("
         SELECT id, nombre, precio, imagen, existencia, estado
         FROM productos
         WHERE id IN ($marcadores)
     ");
-    $consultaProductos->execute($ids);
-
+    $consultaProductos->execute($idsProductos);
+    $productosPorId = [];
     foreach ($consultaProductos->fetchAll() as $producto) {
-        $id = (int)$producto['id'];
-        $cantidad = $carrito[$id];
+        $productosPorId[(int)$producto['id']] = $producto;
+    }
+
+    $variantesPorId = [];
+    if ($idsVariantes) {
+        $marcadoresVariantes = implode(',', array_fill(0, count($idsVariantes), '?'));
+        $consultaVariantes = $conexion->prepare("
+            SELECT id, producto_id, nombre, precio
+            FROM producto_variantes
+            WHERE id IN ($marcadoresVariantes) AND estado = 1
+        ");
+        $consultaVariantes->execute($idsVariantes);
+        foreach ($consultaVariantes->fetchAll() as $variante) {
+            $variantesPorId[(int)$variante['id']] = $variante;
+        }
+    }
+
+    foreach ($carrito as $clave => $cantidad) {
+        $datosClave = parsearClaveCarrito($clave);
+        if (!$datosClave) {
+            $hayProductosNoDisponibles = true;
+            continue;
+        }
+        [$productoId, $varianteId] = $datosClave;
+        $producto = $productosPorId[$productoId] ?? null;
+        $variante = $varianteId > 0
+            ? ($variantesPorId[$varianteId] ?? null)
+            : null;
+        if (
+            !$producto
+            || ($varianteId > 0 && (!$variante || (int)$variante['producto_id'] !== $productoId))
+        ) {
+            $hayProductosNoDisponibles = true;
+            continue;
+        }
+
         $producto['cantidad_carrito'] = $cantidad;
-        $producto['precio_centavos'] = (int)round((float)$producto['precio'] * 100);
+        $producto['nombre_mostrar'] = $variante
+            ? $producto['nombre'] . ' - ' . $variante['nombre']
+            : $producto['nombre'];
+        $producto['precio_centavos'] = (int)round(
+            (float)($variante ? $variante['precio'] : $producto['precio']) * 100
+        );
         $producto['subtotal_centavos'] = $producto['precio_centavos'] * $cantidad;
-        $productosCarrito[$id] = $producto;
+        $productosCarrito[$clave] = $producto;
         $subtotalCentavos += $producto['subtotal_centavos'];
 
         if ((int)$producto['estado'] !== 1 || (int)$producto['existencia'] < $cantidad) {
@@ -366,7 +539,7 @@ $tokenCsrf = $_SESSION['csrf_token'];
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>PIDEYA | Mi carrito</title>
+    <title>ONE LOVE SHOP | Mi carrito</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <style>
@@ -464,8 +637,13 @@ $tokenCsrf = $_SESSION['csrf_token'];
             <div class="row g-4 align-items-start">
                 <section class="col-lg-8">
                     <div class="cart-panel p-3 p-md-4">
-                        <?php foreach ($carrito as $id => $cantidad): ?>
-                            <?php $producto = $productosCarrito[$id] ?? null; ?>
+                        <?php foreach ($carrito as $clave => $cantidad): ?>
+                            <?php
+                            $producto = $productosCarrito[$clave] ?? null;
+                            $datosClave = parsearClaveCarrito($clave);
+                            $productoId = $datosClave ? $datosClave[0] : 0;
+                            $varianteId = $datosClave ? $datosClave[1] : 0;
+                            ?>
                             <article class="d-flex flex-column flex-sm-row align-items-sm-center gap-3 py-3 border-bottom">
                                 <?php if ($producto && !empty($producto['imagen'])): ?>
                                     <img
@@ -481,7 +659,7 @@ $tokenCsrf = $_SESSION['csrf_token'];
 
                                 <div class="flex-grow-1">
                                     <h2 class="h6 fw-bold mb-1">
-                                        <?= escaparCarrito($producto['nombre'] ?? 'Producto no disponible') ?>
+                                        <?= escaparCarrito($producto['nombre_mostrar'] ?? 'Producto no disponible') ?>
                                     </h2>
                                     <?php if ($producto): ?>
                                         <div class="text-secondary small">
@@ -505,7 +683,8 @@ $tokenCsrf = $_SESSION['csrf_token'];
                                     <form method="POST" action="carrito.php" class="quantity-form" data-preserve-customer>
                                         <input type="hidden" name="csrf_token" value="<?= escaparCarrito($tokenCsrf) ?>">
                                         <input type="hidden" name="accion" value="actualizar">
-                                        <input type="hidden" name="producto_id" value="<?= (int)$id ?>">
+                                        <input type="hidden" name="producto_id" value="<?= (int)$productoId ?>">
+                                        <input type="hidden" name="variante_id" value="<?= (int)$varianteId ?>">
                                         <input type="hidden" class="preserve-customer-data" name="cliente" value="<?= escaparCarrito($datosCliente['cliente'] ?? '') ?>">
                                         <input type="hidden" class="preserve-customer-data" name="telefono" value="<?= escaparCarrito($datosCliente['telefono'] ?? '') ?>">
                                         <input type="hidden" class="preserve-customer-data" name="hora_recogida" value="<?= escaparCarrito($datosCliente['hora_recogida'] ?? '') ?>">
@@ -540,7 +719,8 @@ $tokenCsrf = $_SESSION['csrf_token'];
                                     <form method="POST" action="carrito.php" class="mt-2" data-preserve-customer>
                                         <input type="hidden" name="csrf_token" value="<?= escaparCarrito($tokenCsrf) ?>">
                                         <input type="hidden" name="accion" value="eliminar">
-                                        <input type="hidden" name="producto_id" value="<?= (int)$id ?>">
+                                        <input type="hidden" name="producto_id" value="<?= (int)$productoId ?>">
+                                        <input type="hidden" name="variante_id" value="<?= (int)$varianteId ?>">
                                         <input type="hidden" class="preserve-customer-data" name="cliente" value="<?= escaparCarrito($datosCliente['cliente'] ?? '') ?>">
                                         <input type="hidden" class="preserve-customer-data" name="telefono" value="<?= escaparCarrito($datosCliente['telefono'] ?? '') ?>">
                                         <input type="hidden" class="preserve-customer-data" name="hora_recogida" value="<?= escaparCarrito($datosCliente['hora_recogida'] ?? '') ?>">

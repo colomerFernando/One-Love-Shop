@@ -30,6 +30,19 @@ CREATE TABLE productos (
         ON DELETE SET NULL
 );
 
+-- Variantes de precio por producto
+CREATE TABLE producto_variantes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    producto_id INT NOT NULL,
+    nombre VARCHAR(100) NOT NULL,
+    precio DECIMAL(10,2) NOT NULL,
+    estado TINYINT(1) DEFAULT 1,
+    UNIQUE KEY producto_variante_unica (producto_id, nombre),
+    FOREIGN KEY (producto_id)
+        REFERENCES productos(id)
+        ON DELETE CASCADE
+);
+
 -- Pedidos
 CREATE TABLE pedidos (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -79,7 +92,7 @@ CREATE TABLE administradores (
 -- Configuración del negocio
 CREATE TABLE configuracion (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    nombre_negocio VARCHAR(150) DEFAULT 'PIDEYA',
+    nombre_negocio VARCHAR(150) DEFAULT 'ONE LOVE SHOP',
     telefono_whatsapp VARCHAR(25),
     direccion TEXT,
     horario TEXT
@@ -97,4 +110,77 @@ INSERT INTO categorias (nombre) VALUES
 INSERT INTO configuracion
 (nombre_negocio, telefono_whatsapp, direccion, horario)
 VALUES
-('PIDEYA', '', '', '');
+('ONE LOVE SHOP', '', '', '');
+
+-- Variantes de los productos de comida existentes
+INSERT INTO producto_variantes (producto_id, nombre, precio)
+SELECT id, 'Pequeño', 80.00 FROM productos
+WHERE nombre = 'Arroz Chino'
+AND NOT EXISTS (
+    SELECT 1 FROM producto_variantes
+    WHERE producto_id = productos.id AND nombre = 'Pequeño'
+);
+
+INSERT INTO producto_variantes (producto_id, nombre, precio)
+SELECT id, 'Mediano', 100.00 FROM productos
+WHERE nombre = 'Arroz Chino'
+AND NOT EXISTS (
+    SELECT 1 FROM producto_variantes
+    WHERE producto_id = productos.id AND nombre = 'Mediano'
+);
+
+INSERT INTO producto_variantes (producto_id, nombre, precio)
+SELECT id, 'Grande', 180.00 FROM productos
+WHERE nombre = 'Arroz Chino'
+AND NOT EXISTS (
+    SELECT 1 FROM producto_variantes
+    WHERE producto_id = productos.id AND nombre = 'Grande'
+);
+
+INSERT INTO producto_variantes (producto_id, nombre, precio)
+SELECT id, 'L 180', 180.00 FROM productos
+WHERE nombre = 'Mixto'
+AND NOT EXISTS (
+    SELECT 1 FROM producto_variantes
+    WHERE producto_id = productos.id AND nombre = 'L 180'
+);
+
+INSERT INTO producto_variantes (producto_id, nombre, precio)
+SELECT id, 'L 200', 200.00 FROM productos
+WHERE nombre = 'Mixto'
+AND NOT EXISTS (
+    SELECT 1 FROM producto_variantes
+    WHERE producto_id = productos.id AND nombre = 'L 200'
+);
+
+INSERT INTO producto_variantes (producto_id, nombre, precio)
+SELECT id, 'L 500', 500.00 FROM productos
+WHERE nombre = 'Arroz Chino Familiar'
+AND NOT EXISTS (
+    SELECT 1 FROM producto_variantes
+    WHERE producto_id = productos.id AND nombre = 'L 500'
+);
+
+INSERT INTO producto_variantes (producto_id, nombre, precio)
+SELECT id, 'L 1,000', 1000.00 FROM productos
+WHERE nombre = 'Arroz Chino Familiar'
+AND NOT EXISTS (
+    SELECT 1 FROM producto_variantes
+    WHERE producto_id = productos.id AND nombre = 'L 1,000'
+);
+
+INSERT INTO producto_variantes (producto_id, nombre, precio)
+SELECT id, 'L 100', 100.00 FROM productos
+WHERE nombre = 'Chop Suey'
+AND NOT EXISTS (
+    SELECT 1 FROM producto_variantes
+    WHERE producto_id = productos.id AND nombre = 'L 100'
+);
+
+INSERT INTO producto_variantes (producto_id, nombre, precio)
+SELECT id, 'L 200', 200.00 FROM productos
+WHERE nombre = 'Chop Suey'
+AND NOT EXISTS (
+    SELECT 1 FROM producto_variantes
+    WHERE producto_id = productos.id AND nombre = 'L 200'
+);

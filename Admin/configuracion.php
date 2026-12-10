@@ -12,13 +12,19 @@ if (empty($_SESSION['csrf_token_configuracion'])) {
     $_SESSION['csrf_token_configuracion'] = bin2hex(random_bytes(32));
 }
 
+$conexion->query(
+    "UPDATE configuracion
+    SET nombre_negocio = 'ONE LOVE SHOP'
+    WHERE nombre_negocio = 'PIDEYA'"
+);
+
 $configuracion = $conexion->query("
     SELECT id, nombre_negocio, telefono_whatsapp
     FROM configuracion
     LIMIT 1
 ")->fetch();
 
-$nombreNegocio = 'PIDEYA';
+$nombreNegocio = $configuracion['nombre_negocio'] ?? 'ONE LOVE SHOP';
 $telefonoWhatsApp = $configuracion['telefono_whatsapp'] ?? '';
 $mensaje = $_SESSION['mensaje_configuracion'] ?? null;
 unset($_SESSION['mensaje_configuracion']);
@@ -79,11 +85,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Configuración del negocio | Administración</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .btn-success {
+            background: #721c24;
+            border-color: #721c24;
+        }
+        .btn-success:hover,
+        .btn-success:focus {
+            background: #4a0d12;
+            border-color: #4a0d12;
+        }
+    </style>
 </head>
 <body class="bg-light">
     <nav class="navbar bg-white shadow-sm">
         <div class="container d-flex justify-content-between">
-            <a href="dashboard.php" class="navbar-brand fw-bold">PIDEYA | Administración</a>
+            <a href="dashboard.php" class="navbar-brand fw-bold">ONE LOVE SHOP | Administración</a>
             <a href="logout.php" class="btn btn-outline-danger btn-sm">Cerrar sesión</a>
         </div>
     </nav>
