@@ -809,7 +809,7 @@ $tokenCsrf = $_SESSION['csrf_token'];
                 <p class="text-secondary">Agrega productos del catálogo para comenzar tu pedido.</p>
                 <a href="index.php#productos" class="btn btn-success">Explorar productos</a>
             </section>
-        <?php else: ?>
+        <?php elseif (!$pedidoConfirmado): ?>
             <div class="row g-4 align-items-start">
                 <section class="col-lg-8">
                     <div class="cart-panel p-3 p-md-4">
@@ -1071,7 +1071,7 @@ $tokenCsrf = $_SESSION['csrf_token'];
         const panelPedido = document.querySelector('[data-pedido-panel]');
 
         function aplicarEstadoPedido(estado) {
-            if (!panelPedido) return;   
+            if (!panelPedido) return;
 
             const orden = ['recibido', 'confirmado', 'preparando', 'listo'];
             const textos = {
