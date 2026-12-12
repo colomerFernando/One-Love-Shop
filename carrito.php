@@ -52,8 +52,37 @@ function redirigirCarrito(): void
     exit;
 }
 
+function indiceEstadoPedido(string $estado): int
+{
+    $orden = ['recibido', 'confirmado', 'preparando', 'listo'];
+    $indice = array_search($estado, $orden, true);
+
+    if ($estado === 'cancelado') {
+        return -1;
+    }
+
+    if ($estado === 'entregado') {
+        return count($orden);
+    }
+
+    return $indice === false ? 0 : $indice;
+}
+
+function textoEstadoPedido(string $estado): string
+{
+    return match ($estado) {
+        'confirmado' => 'Confirmado',
+        'preparando' => 'Preparando',
+        'listo' => 'Listo para recoger',
+        'entregado' => 'Pedido entregado',
+        'cancelado' => 'Pedido cancelado',
+        default => 'Pedido recibido',
+    };
+}
+
 $nombreNegocio = 'ONE LOVE SHOP';
 $telefonoNegocio = '';
+$datosTransferencia = '';
 try {
     $conexion->query(
         "UPDATE configuracion
@@ -61,12 +90,13 @@ try {
         WHERE nombre_negocio = 'PIDEYA'"
     );
     $consultaConfiguracion = $conexion->query(
-        'SELECT nombre_negocio, telefono_whatsapp FROM configuracion LIMIT 1'
+        'SELECT nombre_negocio, telefono_whatsapp, datos_transferencia FROM configuracion LIMIT 1'
     );
     $configuracion = $consultaConfiguracion->fetch();
     if ($configuracion) {
         $nombreNegocio = $configuracion['nombre_negocio'] ?: $nombreNegocio;
         $telefonoNegocio = (string)($configuracion['telefono_whatsapp'] ?? '');
+        $datosTransferencia = trim((string)($configuracion['datos_transferencia'] ?? ''));
     }
 } catch (PDOException $e) {
     error_log('No se pudo consultar la configuración del negocio: ' . $e->getMessage());
@@ -95,11 +125,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $productoId = filter_var($_POST['producto_id'] ?? null, FILTER_VALIDATE_INT);
     $varianteId = filter_var($_POST['variante_id'] ?? 0, FILTER_VALIDATE_INT);
 
-    if (isset($_POST['cliente']) || isset($_POST['telefono']) || isset($_POST['hora_recogida'])) {
+    if (
+        isset($_POST['cliente'])
+        || isset($_POST['telefono'])
+        || isset($_POST['metodo_pago'])
+    ) {
         $_SESSION['datos_cliente_carrito'] = [
             'cliente' => trim((string)($_POST['cliente'] ?? '')),
             'telefono' => trim((string)($_POST['telefono'] ?? '')),
-            'hora_recogida' => trim((string)($_POST['hora_recogida'] ?? '')),
+            'metodo_pago' => (string)($_POST['metodo_pago'] ?? 'efectivo'),
         ];
     }
 
@@ -206,11 +240,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($accion === 'confirmar') {
         $cliente = trim((string)($_POST['cliente'] ?? ''));
         $telefono = trim((string)($_POST['telefono'] ?? ''));
-        $horaRecogidaTexto = trim((string)($_POST['hora_recogida'] ?? ''));
+        $metodoPago = (string)($_POST['metodo_pago'] ?? 'efectivo');
         $_SESSION['datos_cliente_carrito'] = [
             'cliente' => $cliente,
             'telefono' => $telefono,
-            'hora_recogida' => $horaRecogidaTexto,
+            'metodo_pago' => $metodoPago,
         ];
         $longitudCliente = preg_match_all('/./us', $cliente, $caracteresCliente);
         $digitosTelefono = preg_replace('/\D+/', '', $telefono);
@@ -234,15 +268,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirigirCarrito();
         }
 
-        $horaRecogida = DateTime::createFromFormat('Y-m-d\TH:i', $horaRecogidaTexto);
-        $erroresFecha = DateTime::getLastErrors();
-        if (
-            !$horaRecogida
-            || $erroresFecha !== false && ($erroresFecha['warning_count'] > 0 || $erroresFecha['error_count'] > 0)
-            || $horaRecogida->format('Y-m-d\TH:i') !== $horaRecogidaTexto
-            || $horaRecogida <= new DateTime()
-        ) {
-            $_SESSION['mensaje_carrito'] = ['tipo' => 'danger', 'texto' => 'Selecciona una hora de recogida futura válida.'];
+        if (!in_array($metodoPago, ['efectivo', 'transferencia'], true)) {
+            $_SESSION['mensaje_carrito'] = [
+                'tipo' => 'danger',
+                'texto' => 'Selecciona una forma de confirmación válida.',
+            ];
+            redirigirCarrito();
+        }
+
+        if ($metodoPago === 'transferencia' && $datosTransferencia === '') {
+            $_SESSION['mensaje_carrito'] = [
+                'tipo' => 'danger',
+                'texto' => 'La transferencia no está configurada. Selecciona otra opción.',
+            ];
             redirigirCarrito();
         }
 
@@ -356,14 +394,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $total = number_format($subtotalCentavos / 100, 2, '.', '');
             $insertarPedido = $conexion->prepare("
                 INSERT INTO pedidos
-                    (codigo, cliente, telefono, hora_recogida, subtotal, descuento, total)
+                    (codigo, cliente, telefono, metodo_pago, subtotal, descuento, total)
                 VALUES (?, ?, ?, ?, ?, 0.00, ?)
             ");
             $insertarPedido->execute([
                 $codigo,
                 $cliente,
                 $telefono,
-                $horaRecogida->format('Y-m-d H:i:s'),
+                $metodoPago,
                 $total,
                 $total,
             ]);
@@ -425,9 +463,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'codigo' => $codigo,
             'cliente' => $cliente,
             'telefono' => $telefono,
-            'hora_recogida' => $horaRecogida->format('d/m/Y H:i'),
+            'metodo_pago' => $metodoPago,
             'total' => $total,
             'telefono_negocio' => $telefonoNegocio,
+            'datos_transferencia' => $datosTransferencia,
             'productos' => $lineasPedido,
         ];
         $_SESSION['carrito'] = [];
@@ -444,6 +483,27 @@ $mensaje = $_SESSION['mensaje_carrito'] ?? null;
 unset($_SESSION['mensaje_carrito']);
 $pedidoConfirmado = $_SESSION['pedido_confirmado'] ?? null;
 $datosCliente = $_SESSION['datos_cliente_carrito'] ?? [];
+$estadoPedido = 'recibido';
+$errorEstadoPedido = false;
+
+if ($pedidoConfirmado) {
+    try {
+        $consultaEstado = $conexion->prepare(
+            'SELECT estado FROM pedidos WHERE codigo = ? LIMIT 1'
+        );
+        $consultaEstado->execute([$pedidoConfirmado['codigo']]);
+        $estadoConsultado = $consultaEstado->fetchColumn();
+
+        if ($estadoConsultado !== false) {
+            $estadoPedido = (string)$estadoConsultado;
+        } else {
+            $errorEstadoPedido = true;
+        }
+    } catch (PDOException $e) {
+        error_log('No se pudo consultar el estado del pedido: ' . $e->getMessage());
+        $errorEstadoPedido = true;
+    }
+}
 
 $productosCarrito = [];
 $subtotalCentavos = 0;
@@ -557,6 +617,62 @@ $tokenCsrf = $_SESSION['csrf_token'];
         .btn-success:hover { background: #4a0d12; border-color: #4a0d12; }
         .btn-outline-success { color: #721c24; border-color: #721c24; }
         .text-success { color: #721c24 !important; }
+        .pedido-panel { max-width: 760px; margin: 0 auto; }
+        .pedido-codigo {
+            background: #f7f9f8;
+            border-radius: 12px;
+            padding: 18px;
+        }
+        .pedido-codigo span,
+        .pedido-codigo strong { display: block; }
+        .pedido-codigo strong { color: #721c24; font-size: 1.35rem; letter-spacing: 1px; }
+        .pedido-resumen { border-top: 1px solid #edf0ed; padding-top: 18px; }
+        .pedido-total { color: #721c24; font-size: 1.6rem; }
+        .pedido-pasos { list-style: none; margin: 0; padding: 0; }
+        .pedido-pasos li {
+            display: flex;
+            gap: 14px;
+            min-height: 82px;
+            position: relative;
+        }
+        .pedido-pasos li:not(:last-child)::after {
+            content: '';
+            position: absolute;
+            left: 14px;
+            top: 31px;
+            bottom: 0;
+            width: 2px;
+            background: #d9dedb;
+        }
+        .paso-numero {
+            width: 30px;
+            height: 30px;
+            flex: 0 0 30px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: 2px solid #d9dedb;
+            border-radius: 50%;
+            background: #fff;
+            color: #7a837d;
+            font-weight: 800;
+            z-index: 1;
+        }
+        .pedido-pasos li.is-active .paso-numero,
+        .pedido-pasos li.is-complete .paso-numero {
+            border-color: #721c24;
+            background: #721c24;
+            color: #fff;
+        }
+        .pedido-pasos li.is-complete:not(:last-child)::after {
+            background: #721c24;
+        }
+        .pedido-pasos p { color: #6c757d; margin: 3px 0 0; }
+        .pedido-gracias {
+            background: #f7f9f8;
+            border-radius: 12px;
+            padding: 18px;
+        }
     </style>
 </head>
 <body>
@@ -580,53 +696,113 @@ $tokenCsrf = $_SESSION['csrf_token'];
 
         <?php if ($pedidoConfirmado): ?>
             <?php
-            $lineasWhatsApp = [
-                'Hola, quiero confirmar este pedido:',
-                'Código: ' . $pedidoConfirmado['codigo'],
-                'Cliente: ' . $pedidoConfirmado['cliente'],
-                'Teléfono: ' . $pedidoConfirmado['telefono'],
-                'Recogida: ' . $pedidoConfirmado['hora_recogida'],
-                'Productos:',
+            $pasosPedido = [
+                [
+                    'estado' => 'recibido',
+                    'titulo' => 'Pedido recibido',
+                    'descripcion' => 'Tu pedido llegó al restaurante.',
+                ],
+                [
+                    'estado' => 'confirmado',
+                    'titulo' => 'Confirmado',
+                    'descripcion' => 'El restaurante aceptó tu pedido.',
+                ],
+                [
+                    'estado' => 'preparando',
+                    'titulo' => 'Preparando',
+                    'descripcion' => 'Estamos preparando tu comida.',
+                ],
+                [
+                    'estado' => 'listo',
+                    'titulo' => 'Listo para recoger',
+                    'descripcion' => '¡Ya puedes pasar por tu pedido!',
+                ],
             ];
-            foreach ($pedidoConfirmado['productos'] as $linea) {
-                $lineasWhatsApp[] = $linea['cantidad'] . ' x ' . $linea['nombre']
-                    . ' - L ' . number_format($linea['subtotal_centavos'] / 100, 2);
-            }
-            $lineasWhatsApp[] = 'Total: L ' . number_format((float)$pedidoConfirmado['total'], 2);
-            $numeroWhatsApp = preg_replace('/\D+/', '', $pedidoConfirmado['telefono_negocio']);
-            $enlaceWhatsApp = $numeroWhatsApp !== ''
-                ? 'https://wa.me/' . $numeroWhatsApp . '?text=' . rawurlencode(implode("\n", $lineasWhatsApp))
-                : '';
+            $indiceEstadoActual = indiceEstadoPedido($estadoPedido);
+            $textoEstadoActual = textoEstadoPedido($estadoPedido);
             ?>
-            <section class="cart-panel p-4 p-md-5 mb-4">
+            <section
+                class="cart-panel pedido-panel p-4 p-md-5 mb-4"
+                data-pedido-panel
+                data-codigo="<?= escaparCarrito($pedidoConfirmado['codigo']) ?>"
+                data-estado="<?= escaparCarrito($estadoPedido) ?>"
+            >
                 <div class="text-center">
                     <i class="bi bi-check-circle-fill text-success display-4"></i>
-                    <h2 class="h3 fw-bold mt-3">¡Pedido registrado!</h2>
-                    <p class="mb-1">Tu código de pedido es:</p>
-                    <p class="fs-4 fw-bold text-success"><?= escaparCarrito($pedidoConfirmado['codigo']) ?></p>
-                    <p>Recogida: <strong><?= escaparCarrito($pedidoConfirmado['hora_recogida']) ?></strong></p>
-                    <p class="total">Total: L <?= number_format((float)$pedidoConfirmado['total'], 2) ?></p>
+                    <h1 class="h2 fw-bold mt-3">Pedido recibido!</h1>
+                    <p class="text-secondary">Gracias por comprar en ONE LOVE</p>
 
-                    <?php if ($enlaceWhatsApp !== ''): ?>
-                        <a
-                            href="<?= escaparCarrito($enlaceWhatsApp) ?>"
-                            class="btn btn-success btn-lg"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                        >
-                            <i class="bi bi-whatsapp"></i> Enviar pedido por WhatsApp
-                        </a>
-                        <p class="text-secondary small mt-2">WhatsApp abrirá el mensaje listo para que lo envíes al negocio.</p>
-                    <?php else: ?>
-                        <div class="alert alert-warning mt-3">
-                            El pedido se guardó, pero falta configurar el teléfono de WhatsApp del negocio.
+                    <div class="pedido-codigo mt-4">
+                        <span>Código de pedido</span>
+                        <strong><?= escaparCarrito($pedidoConfirmado['codigo']) ?></strong>
+                    </div>
+
+                    <div class="pedido-resumen text-start mt-4">
+                        <h2 class="h5 fw-bold">Tu pedido</h2>
+                        <?php foreach ($pedidoConfirmado['productos'] as $linea): ?>
+                            <div class="d-flex justify-content-between gap-3 py-2 border-bottom">
+                                <span>
+                                    <?= escaparCarrito($linea['nombre']) ?>
+                                    × <?= (int)$linea['cantidad'] ?>
+                                </span>
+                                <strong>L <?= number_format($linea['subtotal_centavos'] / 100, 2) ?></strong>
+                            </div>
+                        <?php endforeach; ?>
+                        <div class="d-flex justify-content-between align-items-center pt-3">
+                            <span class="fw-bold">Total</span>
+                            <strong class="pedido-total">L <?= number_format((float)$pedidoConfirmado['total'], 2) ?></strong>
+                        </div>
+                    </div>
+
+                    <?php if ($pedidoConfirmado['metodo_pago'] === 'transferencia'): ?>
+                        <div class="alert alert-warning text-start mt-4">
+                            <strong>Transferencia bancaria</strong>
+                            <pre class="mb-0 mt-2"><?= escaparCarrito($pedidoConfirmado['datos_transferencia']) ?></pre>
                         </div>
                     <?php endif; ?>
+
+                    <div class="pedido-seguimiento text-start mt-5">
+                        <h2 class="h5 fw-bold">Seguimiento de tu pedido</h2>
+                        <p class="pedido-estado-actual text-success fw-bold" data-estado-actual>
+                            <?= escaparCarrito($textoEstadoActual) ?>
+                        </p>
+
+                        <?php if ($errorEstadoPedido): ?>
+                            <div class="alert alert-warning small" data-error-estado>
+                                No se pudo actualizar el estado. Recarga la página para intentarlo de nuevo.
+                            </div>
+                        <?php endif; ?>
+
+                        <ol class="pedido-pasos mt-4">
+                            <?php foreach ($pasosPedido as $indice => $paso): ?>
+                                <?php
+                                $clasePaso = $indice < $indiceEstadoActual
+                                    ? 'is-complete'
+                                    : ($indice === $indiceEstadoActual ? 'is-active' : '');
+                                ?>
+                                <li
+                                    class="<?= $clasePaso ?>"
+                                    data-paso="<?= escaparCarrito($paso['estado']) ?>"
+                                >
+                                    <span class="paso-numero"><?= $indice + 1 ?></span>
+                                    <div>
+                                        <strong><?= escaparCarrito($paso['titulo']) ?></strong>
+                                        <p><?= escaparCarrito($paso['descripcion']) ?></p>
+                                    </div>
+                                </li>
+                            <?php endforeach; ?>
+                        </ol>
+                    </div>
+
+                    <div class="pedido-gracias mt-4">
+                        <strong>¡Gracias por elegirnos!</strong>
+                        <p class="mb-0">Te avisaremos cuando tu pedido esté listo.</p>
+                    </div>
                 </div>
             </section>
         <?php endif; ?>
 
-        <?php if (!$carrito): ?>
+        <?php if (!$carrito && !$pedidoConfirmado): ?>
             <section class="cart-panel p-5 text-center">
                 <i class="bi bi-cart-x display-4 text-secondary"></i>
                 <h2 class="h4 mt-3">Tu carrito está vacío</h2>
@@ -687,7 +863,7 @@ $tokenCsrf = $_SESSION['csrf_token'];
                                         <input type="hidden" name="variante_id" value="<?= (int)$varianteId ?>">
                                         <input type="hidden" class="preserve-customer-data" name="cliente" value="<?= escaparCarrito($datosCliente['cliente'] ?? '') ?>">
                                         <input type="hidden" class="preserve-customer-data" name="telefono" value="<?= escaparCarrito($datosCliente['telefono'] ?? '') ?>">
-                                        <input type="hidden" class="preserve-customer-data" name="hora_recogida" value="<?= escaparCarrito($datosCliente['hora_recogida'] ?? '') ?>">
+                                        <input type="hidden" class="preserve-customer-data" name="metodo_pago" value="<?= escaparCarrito($datosCliente['metodo_pago'] ?? 'efectivo') ?>">
                                         <button
                                             type="submit"
                                             class="btn btn-outline-secondary btn-sm"
@@ -723,7 +899,7 @@ $tokenCsrf = $_SESSION['csrf_token'];
                                         <input type="hidden" name="variante_id" value="<?= (int)$varianteId ?>">
                                         <input type="hidden" class="preserve-customer-data" name="cliente" value="<?= escaparCarrito($datosCliente['cliente'] ?? '') ?>">
                                         <input type="hidden" class="preserve-customer-data" name="telefono" value="<?= escaparCarrito($datosCliente['telefono'] ?? '') ?>">
-                                        <input type="hidden" class="preserve-customer-data" name="hora_recogida" value="<?= escaparCarrito($datosCliente['hora_recogida'] ?? '') ?>">
+                                        <input type="hidden" class="preserve-customer-data" name="metodo_pago" value="<?= escaparCarrito($datosCliente['metodo_pago'] ?? 'efectivo') ?>">
                                         <button type="submit" class="btn btn-link btn-sm text-danger p-0">
                                             <i class="bi bi-trash"></i> Quitar
                                         </button>
@@ -737,7 +913,7 @@ $tokenCsrf = $_SESSION['csrf_token'];
                             <input type="hidden" name="accion" value="vaciar">
                             <input type="hidden" class="preserve-customer-data" name="cliente" value="<?= escaparCarrito($datosCliente['cliente'] ?? '') ?>">
                             <input type="hidden" class="preserve-customer-data" name="telefono" value="<?= escaparCarrito($datosCliente['telefono'] ?? '') ?>">
-                            <input type="hidden" class="preserve-customer-data" name="hora_recogida" value="<?= escaparCarrito($datosCliente['hora_recogida'] ?? '') ?>">
+                            <input type="hidden" class="preserve-customer-data" name="metodo_pago" value="<?= escaparCarrito($datosCliente['metodo_pago'] ?? 'efectivo') ?>">
                             <button type="submit" class="btn btn-outline-danger btn-sm">Vaciar carrito</button>
                         </form>
                     </div>
@@ -792,17 +968,50 @@ $tokenCsrf = $_SESSION['csrf_token'];
                                 >
                             </div>
 
-                            <div class="mb-3">
-                                <label for="hora_recogida" class="form-label">Hora de recogida</label>
-                                <input
-                                    type="datetime-local"
-                                    class="form-control"
-                                    id="hora_recogida"
-                                    name="hora_recogida"
-                                    min="<?= date('Y-m-d\TH:i', time() + 60) ?>"
-                                    value="<?= escaparCarrito($datosCliente['hora_recogida'] ?? '') ?>"
-                                    required
-                                >
+                            <fieldset class="mb-3">
+                                <legend class="form-label">Forma de confirmación</legend>
+                                <div class="form-check">
+                                    <input
+                                        class="form-check-input"
+                                        type="radio"
+                                        name="metodo_pago"
+                                        id="metodo_efectivo"
+                                        value="efectivo"
+                                        <?= ($datosCliente['metodo_pago'] ?? 'efectivo') === 'efectivo' ? 'checked' : '' ?>
+                                        required
+                                    >
+                                    <label class="form-check-label" for="metodo_efectivo">
+                                        Efectivo al recoger
+                                    </label>
+                                </div>
+                                <div class="form-check">
+                                    <input
+                                        class="form-check-input"
+                                        type="radio"
+                                        name="metodo_pago"
+                                        id="metodo_transferencia"
+                                        value="transferencia"
+                                        <?= ($datosCliente['metodo_pago'] ?? '') === 'transferencia' ? 'checked' : '' ?>
+                                        <?= $datosTransferencia === '' ? 'disabled' : '' ?>
+                                        required
+                                    >
+                                    <label class="form-check-label" for="metodo_transferencia">
+                                        Transferencia bancaria
+                                    </label>
+                                </div>
+                                <?php if ($datosTransferencia === ''): ?>
+                                    <div class="form-text text-warning">
+                                        La transferencia todavía no está configurada por el negocio.
+                                    </div>
+                                <?php endif; ?>
+                            </fieldset>
+
+                            <div
+                                id="datos-transferencia"
+                                class="alert alert-warning small <?= ($datosCliente['metodo_pago'] ?? '') === 'transferencia' ? '' : 'd-none' ?>"
+                            >
+                                <strong>Datos para la transferencia:</strong>
+                                <pre class="mb-0 mt-2"><?= escaparCarrito($datosTransferencia) ?></pre>
                             </div>
 
                             <button
@@ -820,7 +1029,7 @@ $tokenCsrf = $_SESSION['csrf_token'];
     </main>
     <script>
         function sincronizarDatosCliente() {
-            ['cliente', 'telefono', 'hora_recogida'].forEach((nombre) => {
+            ['cliente', 'telefono'].forEach((nombre) => {
                 const campo = document.getElementById(nombre);
                 if (!campo) return;
 
@@ -830,11 +1039,99 @@ $tokenCsrf = $_SESSION['csrf_token'];
                     campoOculto.value = campo.value;
                 });
             });
+
+            const metodoPago = document.querySelector(
+                'input[name="metodo_pago"]:checked'
+            );
+            if (metodoPago) {
+                document.querySelectorAll(
+                    '.preserve-customer-data[name="metodo_pago"]'
+                ).forEach((campoOculto) => {
+                    campoOculto.value = metodoPago.value;
+                });
+            }
         }
+
+        document.querySelectorAll('input[name="metodo_pago"]').forEach((campo) => {
+            campo.addEventListener('change', () => {
+                const datos = document.getElementById('datos-transferencia');
+                if (datos) {
+                    datos.classList.toggle(
+                        'd-none',
+                        document.getElementById('metodo_transferencia').checked === false
+                    );
+                }
+            });
+        });
 
         document.querySelectorAll('form[data-preserve-customer]').forEach((formulario) => {
             formulario.addEventListener('submit', sincronizarDatosCliente);
         });
+
+        const panelPedido = document.querySelector('[data-pedido-panel]');
+
+        function aplicarEstadoPedido(estado) {
+            if (!panelPedido) return;   
+
+            const orden = ['recibido', 'confirmado', 'preparando', 'listo'];
+            const textos = {
+                recibido: 'Pedido recibido',
+                confirmado: 'Confirmado',
+                preparando: 'Preparando',
+                listo: 'Listo para recoger',
+                entregado: 'Pedido entregado',
+                cancelado: 'Pedido cancelado',
+            };
+            const indice = estado === 'cancelado'
+                ? -1
+                : estado === 'entregado'
+                ? orden.length
+                : orden.indexOf(estado);
+            const indiceActual = indice;
+
+            panelPedido.dataset.estado = estado;
+            const estadoActual = panelPedido.querySelector('[data-estado-actual]');
+            if (estadoActual) {
+                estadoActual.textContent = textos[estado] || textos.recibido;
+            }
+
+            panelPedido.querySelectorAll('[data-paso]').forEach((paso, indicePaso) => {
+                paso.classList.toggle('is-complete', indicePaso < indiceActual);
+                paso.classList.toggle('is-active', indicePaso === indiceActual);
+            });
+        }
+
+        async function actualizarEstadoPedido() {
+            if (!panelPedido) return;
+
+            const errorEstado = panelPedido.querySelector('[data-error-estado]');
+            const codigo = panelPedido.dataset.codigo;
+
+            try {
+                const respuesta = await fetch(
+                    'api/estado_pedido.php?codigo=' + encodeURIComponent(codigo),
+                    { headers: { Accept: 'application/json' } }
+                );
+                if (!respuesta.ok) {
+                    throw new Error('No se pudo consultar el estado');
+                }
+
+                const datos = await respuesta.json();
+                if (!datos.estado) {
+                    throw new Error('Respuesta de estado inválida');
+                }
+
+                aplicarEstadoPedido(datos.estado);
+                if (errorEstado) errorEstado.classList.add('d-none');
+            } catch (error) {
+                if (errorEstado) errorEstado.classList.remove('d-none');
+            }
+        }
+
+        if (panelPedido) {
+            actualizarEstadoPedido();
+            setInterval(actualizarEstadoPedido, 10000);
+        }
     </script>
 </body>
 </html>

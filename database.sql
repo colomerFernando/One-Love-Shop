@@ -49,7 +49,7 @@ CREATE TABLE pedidos (
     codigo VARCHAR(30) UNIQUE NOT NULL,
     cliente VARCHAR(150) NOT NULL,
     telefono VARCHAR(25) NOT NULL,
-    hora_recogida DATETIME NOT NULL,
+    metodo_pago ENUM('efectivo', 'transferencia') DEFAULT 'efectivo',
     subtotal DECIMAL(10,2) NOT NULL,
     descuento DECIMAL(10,2) DEFAULT 0,
     total DECIMAL(10,2) NOT NULL,
@@ -94,6 +94,7 @@ CREATE TABLE configuracion (
     id INT AUTO_INCREMENT PRIMARY KEY,
     nombre_negocio VARCHAR(150) DEFAULT 'ONE LOVE SHOP',
     telefono_whatsapp VARCHAR(25),
+    datos_transferencia TEXT,
     direccion TEXT,
     horario TEXT
 );
@@ -108,9 +109,9 @@ INSERT INTO categorias (nombre) VALUES
 
 -- Configuración inicial
 INSERT INTO configuracion
-(nombre_negocio, telefono_whatsapp, direccion, horario)
+(nombre_negocio, telefono_whatsapp, datos_transferencia, direccion, horario)
 VALUES
-('ONE LOVE SHOP', '', '', '');
+('ONE LOVE SHOP', '', '', '', '');
 
 -- Variantes de los productos de comida existentes
 INSERT INTO producto_variantes (producto_id, nombre, precio)

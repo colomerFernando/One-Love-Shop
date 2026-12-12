@@ -19,13 +19,14 @@ $conexion->query(
 );
 
 $configuracion = $conexion->query("
-    SELECT id, nombre_negocio, telefono_whatsapp
+    SELECT id, nombre_negocio, telefono_whatsapp, datos_transferencia
     FROM configuracion
     LIMIT 1
 ")->fetch();
 
 $nombreNegocio = $configuracion['nombre_negocio'] ?? 'ONE LOVE SHOP';
 $telefonoWhatsApp = $configuracion['telefono_whatsapp'] ?? '';
+$datosTransferencia = $configuracion['datos_transferencia'] ?? '';
 $mensaje = $_SESSION['mensaje_configuracion'] ?? null;
 unset($_SESSION['mensaje_configuracion']);
 
@@ -38,6 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $nombreNegocio = trim((string)($_POST['nombre_negocio'] ?? ''));
     $telefonoWhatsApp = trim((string)($_POST['telefono_whatsapp'] ?? ''));
+    $datosTransferencia = trim((string)($_POST['datos_transferencia'] ?? ''));
     $digitosTelefono = preg_replace('/\D+/', '', $telefonoWhatsApp);
     $longitudNombre = preg_match_all('/./us', $nombreNegocio, $caracteresNombre);
 
@@ -57,16 +59,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($configuracion) {
             $guardar = $conexion->prepare("
                 UPDATE configuracion
-                SET nombre_negocio = ?, telefono_whatsapp = ?
+                SET nombre_negocio = ?, telefono_whatsapp = ?, datos_transferencia = ?
                 WHERE id = ?
             ");
-            $guardar->execute([$nombreNegocio, $telefonoWhatsApp, $configuracion['id']]);
+            $guardar->execute([
+                $nombreNegocio,
+                $telefonoWhatsApp,
+                $datosTransferencia,
+                $configuracion['id'],
+            ]);
         } else {
             $guardar = $conexion->prepare("
-                INSERT INTO configuracion (nombre_negocio, telefono_whatsapp)
-                VALUES (?, ?)
+                INSERT INTO configuracion
+                    (nombre_negocio, telefono_whatsapp, datos_transferencia)
+                VALUES (?, ?, ?)
             ");
-            $guardar->execute([$nombreNegocio, $telefonoWhatsApp]);
+            $guardar->execute([
+                $nombreNegocio,
+                $telefonoWhatsApp,
+                $datosTransferencia,
+            ]);
         }
 
         $_SESSION['mensaje_configuracion'] = [
@@ -152,6 +164,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         value="<?= htmlspecialchars($telefonoWhatsApp, ENT_QUOTES, 'UTF-8') ?>"
                     >
                     <div class="form-text">Usa el número internacional con código de país, sin necesidad de escribir el signo +.</div>
+                </div>
+
+                <div class="mb-3">
+                    <label for="datos_transferencia" class="form-label">Datos para transferencia bancaria</label>
+                    <textarea
+                        class="form-control"
+                        id="datos_transferencia"
+                        name="datos_transferencia"
+                        rows="5"
+                        maxlength="1000"
+                        placeholder="Banco:&#10;Tipo de cuenta:&#10;Número de cuenta:&#10;Titular:"
+                    ><?= htmlspecialchars($datosTransferencia, ENT_QUOTES, 'UTF-8') ?></textarea>
+                    <div class="form-text">
+                        Estos datos aparecerán al cliente cuando elija transferencia. Déjalos vacíos para ocultar esa opción.
+                    </div>
                 </div>
 
                 <button type="submit" class="btn btn-success">Guardar configuración</button>
