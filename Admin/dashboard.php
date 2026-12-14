@@ -1,11 +1,8 @@
 
 <?php
-session_start();
+require_once '../config/auth.php';
 
-if (!isset($_SESSION['admin_id'])) {
-    header("Location: login.php");
-    exit;
-}
+requiereAdmin();
 
 require_once '../config/conexion.php';
 
@@ -67,7 +64,7 @@ body {
     <h2 class="fw-bold">Panel principal</h2>
 
     <p class="text-secondary">
-        Bienvenido, <?= htmlspecialchars($_SESSION['admin_usuario']) ?>
+        Bienvenido, <?= htmlspecialchars($_SESSION['usuario_nombre']) ?>
     </p>
 
     <div class="row g-4 mt-2">

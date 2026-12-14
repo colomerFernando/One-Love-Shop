@@ -269,7 +269,8 @@ function urlCategoria(?int $id, string $busqueda): string
         }
 
         .btn-cart,
-        .btn-shop {
+        .btn-shop,
+        .btn-auth {
             background: var(--vino);
             color: #fff;
             border-radius: 9px;
@@ -282,8 +283,27 @@ function urlCategoria(?int $id, string $busqueda): string
         }
 
         .btn-cart:hover,
-        .btn-shop:hover {
+        .btn-shop:hover,
+        .btn-auth:hover {
             background: var(--vino-oscuro);
+            color: #fff;
+        }
+
+        .btn-auth {
+            padding: 10px 17px;
+        }
+
+        .btn-auth-outline {
+            padding: 9px 16px;
+            border: 1px solid var(--vino);
+            border-radius: 9px;
+            color: var(--vino);
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        .btn-auth-outline:hover {
+            background: var(--vino);
             color: #fff;
         }
 
@@ -548,10 +568,30 @@ function urlCategoria(?int $id, string $busqueda): string
                 <?= escapar($nombreNegocio) ?>
             </a>
 
-            <div class="d-flex align-items-center gap-3">
+            <div class="d-flex align-items-center gap-3 flex-wrap justify-content-end">
                 <a href="#productos" class="nav-link d-none d-md-block">
                     Productos
                 </a>
+
+                <?php if (empty($_SESSION['usuario_id'])): ?>
+                    <a href="login.php" class="btn-auth">
+                        <i class="bi bi-person"></i> Iniciar sesión
+                    </a>
+                <?php elseif (($_SESSION['usuario_rol'] ?? '') === 'admin'): ?>
+                    <a href="Admin/dashboard.php" class="btn-auth">
+                        <i class="bi bi-speedometer2"></i> Panel
+                    </a>
+                    <a href="logout.php" class="btn-auth-outline">
+                        Cerrar sesión
+                    </a>
+                <?php else: ?>
+                    <a href="perfil.php" class="btn-auth">
+                        <i class="bi bi-person"></i> Mi perfil
+                    </a>
+                    <a href="logout.php" class="btn-auth-outline">
+                        Cerrar sesión
+                    </a>
+                <?php endif; ?>
 
                 <a href="carrito.php" class="btn-cart">
                     <i class="bi bi-cart3"></i>

@@ -94,6 +94,28 @@ CREATE TABLE administradores (
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Usuarios de acceso a la tienda y al panel
+CREATE TABLE usuarios (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nombre VARCHAR(150) NOT NULL,
+    correo VARCHAR(150) UNIQUE NOT NULL,
+    telefono VARCHAR(25),
+    password VARCHAR(255) NOT NULL,
+    rol ENUM('admin', 'cliente') NOT NULL DEFAULT 'cliente',
+    intentos_fallidos TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    bloqueado_hasta DATETIME NULL,
+    creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Administrador inicial: correo "admin", contraseña "AdminTienda2026"
+INSERT INTO usuarios (nombre, correo, password, rol)
+VALUES (
+    'Administrador',
+    'admin',
+    '$2y$10$yV7KbpWkNUwWwqfRYylBYOVWq2ysJ.uM3jFgQuyWDLFrgl1RlsXbq',
+    'admin'
+);
+
 -- Configuración del negocio
 CREATE TABLE configuracion (
     id INT AUTO_INCREMENT PRIMARY KEY,

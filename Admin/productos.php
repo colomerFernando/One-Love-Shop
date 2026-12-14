@@ -1,10 +1,7 @@
 <?php
-session_start();
+require_once '../config/auth.php';
 
-if (!isset($_SESSION['admin_id'])) {
-    header("Location: login.php");
-    exit;
-}
+requiereAdmin();
 
 require_once '../config/conexion.php';
 
