@@ -89,6 +89,8 @@ CREATE TABLE administradores (
     id INT AUTO_INCREMENT PRIMARY KEY,
     usuario VARCHAR(80) UNIQUE NOT NULL,
     password VARCHAR(255) NOT NULL,
+    intentos_fallidos TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    bloqueado_hasta DATETIME NULL,
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
