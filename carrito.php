@@ -1,6 +1,12 @@
 <?php
 session_start();
 require_once 'config/conexion.php';
+require_once 'config/whatsapp.php';
+require_once 'config/pedidos.php';
+
+asegurarConfiguracionWhatsApp($conexion);
+asegurarComprobantePago($conexion);
+asegurarEstadoPago($conexion);
 
 if (!isset($_SESSION['carrito']) || !is_array($_SESSION['carrito'])) {
     $_SESSION['carrito'] = [];
@@ -78,6 +84,47 @@ function textoEstadoPedido(string $estado): string
         'cancelado' => 'Pedido cancelado',
         default => 'Pedido recibido',
     };
+}
+
+function guardarComprobantePago(array $archivo): string
+{
+    if (($archivo['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        throw new RuntimeException('Adjunta el comprobante de pago.');
+    }
+
+    if (($archivo['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        throw new RuntimeException('No se pudo subir el comprobante.');
+    }
+
+    if (($archivo['size'] ?? 0) > 3 * 1024 * 1024) {
+        throw new RuntimeException('El comprobante supera el límite de 3 MB.');
+    }
+
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $mime = $finfo->file($archivo['tmp_name']);
+    $tipos = [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'application/pdf' => 'pdf',
+    ];
+
+    if (!isset($tipos[$mime])) {
+        throw new RuntimeException('El comprobante debe ser JPG, PNG o PDF.');
+    }
+
+    $directorio = __DIR__ . '/assets/uploads/comprobantes/';
+    if (!is_dir($directorio) && !mkdir($directorio, 0755, true)) {
+        throw new RuntimeException('No se pudo crear la carpeta del comprobante.');
+    }
+
+    $nombreArchivo = bin2hex(random_bytes(16)) . '.' . $tipos[$mime];
+    $rutaDestino = $directorio . $nombreArchivo;
+
+    if (!move_uploaded_file($archivo['tmp_name'], $rutaDestino)) {
+        throw new RuntimeException('No se pudo guardar el comprobante.');
+    }
+
+    return 'comprobantes/' . $nombreArchivo;
 }
 
 $nombreNegocio = 'ONE LOVE SHOP';
@@ -284,6 +331,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirigirCarrito();
         }
 
+        $comprobantePago = null;
+        if ($metodoPago === 'transferencia') {
+            try {
+                $comprobantePago = guardarComprobantePago($_FILES['comprobante_pago'] ?? []);
+            } catch (RuntimeException $e) {
+                $_SESSION['mensaje_carrito'] = [
+                    'tipo' => 'warning',
+                    'texto' => $e->getMessage(),
+                ];
+                redirigirCarrito();
+            }
+        }
+
         $datosCarrito = [];
         $idsProductos = [];
         $idsVariantes = [];
@@ -394,14 +454,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $total = number_format($subtotalCentavos / 100, 2, '.', '');
             $insertarPedido = $conexion->prepare("
                 INSERT INTO pedidos
-                    (codigo, cliente, telefono, metodo_pago, subtotal, descuento, total)
-                VALUES (?, ?, ?, ?, ?, 0.00, ?)
+                    (codigo, cliente, telefono, metodo_pago, comprobante_pago, estado_pago,
+                     subtotal, descuento, total)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0.00, ?)
             ");
             $insertarPedido->execute([
                 $codigo,
                 $cliente,
                 $telefono,
                 $metodoPago,
+                $comprobantePago,
+                $metodoPago === 'transferencia' ? 'pendiente' : 'no_aplica',
                 $total,
                 $total,
             ]);
@@ -445,11 +508,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($conexion->inTransaction()) {
                 $conexion->rollBack();
             }
+            if ($comprobantePago) {
+                @unlink(__DIR__ . '/assets/uploads/' . $comprobantePago);
+            }
             $_SESSION['mensaje_carrito'] = ['tipo' => 'warning', 'texto' => $e->getMessage()];
             redirigirCarrito();
         } catch (PDOException $e) {
             if ($conexion->inTransaction()) {
                 $conexion->rollBack();
+            }
+            if ($comprobantePago) {
+                @unlink(__DIR__ . '/assets/uploads/' . $comprobantePago);
             }
             error_log('Error al guardar pedido: ' . $e->getMessage());
             $_SESSION['mensaje_carrito'] = [
@@ -464,6 +533,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'cliente' => $cliente,
             'telefono' => $telefono,
             'metodo_pago' => $metodoPago,
+            'comprobante_pago' => $comprobantePago,
             'total' => $total,
             'telefono_negocio' => $telefonoNegocio,
             'datos_transferencia' => $datosTransferencia,
@@ -471,7 +541,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ];
         $_SESSION['carrito'] = [];
         unset($_SESSION['datos_cliente_carrito']);
-        $_SESSION['mensaje_carrito'] = ['tipo' => 'success', 'texto' => '¡Pedido guardado correctamente!'];
+
+        try {
+            enviarPedidoWhatsApp($conexion, $_SESSION['pedido_confirmado']);
+            $_SESSION['mensaje_carrito'] = [
+                'tipo' => 'success',
+                'texto' => '¡Pedido guardado y enviado por WhatsApp!',
+            ];
+        } catch (RuntimeException $e) {
+            error_log('No se pudo enviar el pedido por WhatsApp: ' . $e->getMessage());
+            $_SESSION['mensaje_carrito'] = [
+                'tipo' => 'warning',
+                'texto' => 'Pedido guardado, pero no se pudo enviar por WhatsApp.',
+            ];
+        }
         redirigirCarrito();
     }
 
@@ -759,6 +842,17 @@ $tokenCsrf = $_SESSION['csrf_token'];
                             <strong>Transferencia bancaria</strong>
                             <pre class="mb-0 mt-2"><?= escaparCarrito($pedidoConfirmado['datos_transferencia']) ?></pre>
                         </div>
+
+                        <?php if (!empty($pedidoConfirmado['comprobante_pago'])): ?>
+                            <a
+                                href="assets/uploads/<?= escaparCarrito($pedidoConfirmado['comprobante_pago']) ?>"
+                                target="_blank"
+                                rel="noopener"
+                                class="btn btn-outline-secondary btn-sm mt-3"
+                            >
+                                Ver comprobante de pago
+                            </a>
+                        <?php endif; ?>
                     <?php endif; ?>
 
                     <div class="pedido-seguimiento text-start mt-5">
@@ -938,7 +1032,7 @@ $tokenCsrf = $_SESSION['csrf_token'];
                             </div>
                         <?php endif; ?>
 
-                        <form method="POST" action="carrito.php">
+                        <form method="POST" action="carrito.php" enctype="multipart/form-data">
                             <input type="hidden" name="csrf_token" value="<?= escaparCarrito($tokenCsrf) ?>">
                             <input type="hidden" name="accion" value="confirmar">
 
@@ -1014,6 +1108,22 @@ $tokenCsrf = $_SESSION['csrf_token'];
                                 <pre class="mb-0 mt-2"><?= escaparCarrito($datosTransferencia) ?></pre>
                             </div>
 
+                            <div
+                                id="comprobante-transferencia"
+                                class="mb-3 <?= ($datosCliente['metodo_pago'] ?? '') === 'transferencia' ? '' : 'd-none' ?>"
+                            >
+                                <label for="comprobante_pago" class="form-label">Comprobante de pago</label>
+                                <input
+                                    type="file"
+                                    class="form-control"
+                                    id="comprobante_pago"
+                                    name="comprobante_pago"
+                                    accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                                    <?= ($datosCliente['metodo_pago'] ?? '') === 'transferencia' ? 'required' : 'disabled' ?>
+                                >
+                                <div class="form-text">JPG, PNG o PDF. Máximo 3 MB.</div>
+                            </div>
+
                             <button
                                 type="submit"
                                 class="btn btn-success w-100"
@@ -1055,11 +1165,21 @@ $tokenCsrf = $_SESSION['csrf_token'];
         document.querySelectorAll('input[name="metodo_pago"]').forEach((campo) => {
             campo.addEventListener('change', () => {
                 const datos = document.getElementById('datos-transferencia');
+                const comprobante = document.getElementById('comprobante-transferencia');
+                const archivo = document.getElementById('comprobante_pago');
+                const esTransferencia = document.getElementById('metodo_transferencia').checked;
                 if (datos) {
                     datos.classList.toggle(
                         'd-none',
-                        document.getElementById('metodo_transferencia').checked === false
+                        esTransferencia === false
                     );
+                }
+                if (comprobante) {
+                    comprobante.classList.toggle('d-none', esTransferencia === false);
+                }
+                if (archivo) {
+                    archivo.disabled = esTransferencia === false;
+                    archivo.required = esTransferencia;
                 }
             });
         });

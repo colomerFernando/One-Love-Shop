@@ -50,6 +50,9 @@ CREATE TABLE pedidos (
     cliente VARCHAR(150) NOT NULL,
     telefono VARCHAR(25) NOT NULL,
     metodo_pago ENUM('efectivo', 'transferencia') DEFAULT 'efectivo',
+    comprobante_pago VARCHAR(255),
+    estado_pago ENUM('pendiente', 'aprobado', 'rechazado', 'no_aplica')
+        NOT NULL DEFAULT 'pendiente',
     subtotal DECIMAL(10,2) NOT NULL,
     descuento DECIMAL(10,2) DEFAULT 0,
     total DECIMAL(10,2) NOT NULL,
@@ -95,6 +98,11 @@ CREATE TABLE configuracion (
     nombre_negocio VARCHAR(150) DEFAULT 'ONE LOVE SHOP',
     telefono_whatsapp VARCHAR(25),
     datos_transferencia TEXT,
+    whatsapp_phone_number_id VARCHAR(50) DEFAULT '1421361024402942',
+    whatsapp_access_token TEXT,
+    whatsapp_api_version VARCHAR(20) NOT NULL DEFAULT 'v23.0',
+    whatsapp_template_name VARCHAR(100) NOT NULL DEFAULT 'nuevo_pedido',
+    whatsapp_template_language VARCHAR(20) NOT NULL DEFAULT 'es',
     direccion TEXT,
     horario TEXT
 );

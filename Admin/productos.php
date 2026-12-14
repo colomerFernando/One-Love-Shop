@@ -83,7 +83,8 @@ if (isset($_GET['editar'])) {
 
 <style>
 body {
-    background: #f5f7fa;
+    background: #f7f9f8;
+    color: #202923;
     font-family: Arial, sans-serif;
 }
 

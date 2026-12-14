@@ -7,6 +7,10 @@ if (!isset($_SESSION['admin_id'])) {
 }
 
 require_once '../config/conexion.php';
+require_once '../config/pedidos.php';
+
+asegurarComprobantePago($conexion);
+asegurarEstadoPago($conexion);
 
 if (empty($_SESSION['csrf_token_pedidos'])) {
     $_SESSION['csrf_token_pedidos'] = bin2hex(random_bytes(32));
@@ -16,7 +20,8 @@ $mensaje = $_SESSION['mensaje_pedidos'] ?? null;
 unset($_SESSION['mensaje_pedidos']);
 
 $pedidos = $conexion->query("
-    SELECT id, codigo, cliente, telefono, metodo_pago, total, estado, creado_en
+    SELECT id, codigo, cliente, telefono, metodo_pago, comprobante_pago,
+           estado_pago, total, estado, creado_en
     FROM pedidos
     ORDER BY creado_en DESC
 ")->fetchAll();
@@ -40,6 +45,20 @@ $etiquetasEstado = [
     'entregado' => 'Entregado',
     'cancelado' => 'Cancelado',
 ];
+
+$etiquetasEstadoPago = [
+    'pendiente' => 'Pendiente de verificación',
+    'aprobado' => 'Pago aprobado',
+    'rechazado' => 'Pago rechazado',
+    'no_aplica' => 'No aplica',
+];
+
+$clasesEstadoPago = [
+    'pendiente' => 'text-warning',
+    'aprobado' => 'text-success',
+    'rechazado' => 'text-danger',
+    'no_aplica' => 'text-secondary',
+];
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -48,8 +67,51 @@ $etiquetasEstado = [
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Pedidos | Administración</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <style>
+        body { background: #f7f9f8; color: #202923; }
+        .navbar { background: #fff !important; border-bottom: 1px solid #edf0ed; }
+        .navbar-brand, .btn-link { color: #202923 !important; }
+        .pedido-card {
+            background: #fff;
+            border: 1px solid #edf0ed;
+            border-radius: 15px;
+            overflow: hidden;
+        }
+        .pedido-card .card-body { padding: 24px; }
+        .pedido-codigo { color: #202923; }
+        .pedido-total { color: #721c24; font-size: 1.35rem; }
+        .pedido-seccion {
+            border-top: 1px solid #edf0ed;
+            padding-top: 22px;
+            margin-top: 22px;
+        }
+        .pedido-seccion h2 { font-size: 1.15rem; }
+        .pedido-estado {
+            background: #f7f9f8;
+            border: 1px solid #edf0ed;
+            border-radius: 10px;
+            padding: 14px;
+        }
+        .btn-ver-comprobante {
+            color: #202923;
+            border-color: #d8ded9;
+            border-radius: 999px;
+        }
+        .btn-ver-comprobante:hover { background: #f7f9f8; color: #202923; }
+        .btn-aprobar { background: #20a55a; border-color: #20a55a; border-radius: 999px; }
+        .btn-rechazar { background: #ee4545; border-color: #ee4545; border-radius: 999px; }
+        .form-select {
+            background-color: #fff;
+            border-color: #d8ded9;
+            color: #202923;
+        }
+        .form-select:focus { border-color: #721c24; box-shadow: none; }
+        .btn-success { background: #721c24; border-color: #721c24; }
+        .text-secondary { color: #6c757d !important; }
+    </style>
 </head>
-<body class="bg-light">
+<body>
     <nav class="navbar bg-white shadow-sm">
         <div class="container d-flex justify-content-between">
             <span class="navbar-brand fw-bold">ONE LOVE SHOP | Administración</span>
@@ -73,12 +135,12 @@ $etiquetasEstado = [
             <div class="d-flex flex-column gap-3">
                 <?php foreach ($pedidos as $pedido): ?>
                     <?php $pedidoId = (int)$pedido['id']; ?>
-                    <article class="card border-0 shadow-sm">
+                    <article class="pedido-card card">
                         <div class="card-body">
-                            <div class="d-flex flex-wrap justify-content-between gap-3">
+                            <div class="d-flex flex-wrap justify-content-between gap-3 align-items-start">
                                 <div>
-                                    <h2 class="h5 fw-bold mb-1"><?= htmlspecialchars($pedido['codigo'], ENT_QUOTES, 'UTF-8') ?></h2>
-                                    <p class="mb-1">
+                                    <h2 class="pedido-codigo h5 fw-bold mb-2"><?= htmlspecialchars($pedido['codigo'], ENT_QUOTES, 'UTF-8') ?></h2>
+                                    <p class="mb-1 text-uppercase">
                                         <?= htmlspecialchars($pedido['cliente'], ENT_QUOTES, 'UTF-8') ?>
                                         · <?= htmlspecialchars($pedido['telefono'], ENT_QUOTES, 'UTF-8') ?>
                                     </p>
@@ -88,14 +150,11 @@ $etiquetasEstado = [
                                     </p>
                                 </div>
                                 <div class="text-end">
-                                    <div class="fw-bold fs-5">L <?= number_format((float)$pedido['total'], 2) ?></div>
-                                    <span class="badge bg-secondary">
-                                        <?= htmlspecialchars($etiquetasEstado[$pedido['estado']] ?? $pedido['estado'], ENT_QUOTES, 'UTF-8') ?>
-                                    </span>
+                                    <div class="pedido-total fw-bold">L <?= number_format((float)$pedido['total'], 2) ?></div>
                                 </div>
                             </div>
 
-                            <details class="mt-3">
+                            <details class="mt-4">
                                 <summary class="text-secondary">Ver productos</summary>
                                 <ul class="mb-0 mt-2">
                                     <?php foreach ($detallesPorPedido[$pedidoId] ?? [] as $detalle): ?>
@@ -108,18 +167,76 @@ $etiquetasEstado = [
                                 </ul>
                             </details>
 
-                            <form method="POST" action="cambiar_estado.php" class="d-flex gap-2 mt-3">
-                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token_pedidos'], ENT_QUOTES, 'UTF-8') ?>">
-                                <input type="hidden" name="pedido_id" value="<?= $pedidoId ?>">
-                                <select name="estado" class="form-select" aria-label="Estado del pedido">
-                                    <?php foreach ($etiquetasEstado as $estado => $etiqueta): ?>
-                                        <option value="<?= htmlspecialchars($estado, ENT_QUOTES, 'UTF-8') ?>" <?= $pedido['estado'] === $estado ? 'selected' : '' ?>>
-                                            <?= htmlspecialchars($etiqueta, ENT_QUOTES, 'UTF-8') ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                                <button type="submit" class="btn btn-success">Actualizar</button>
-                            </form>
+                            <section class="pedido-seccion">
+                                <h2 class="fw-bold mb-3">Estado del pago</h2>
+                                <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+                                    <strong class="<?= $clasesEstadoPago[$pedido['estado_pago']] ?? 'text-secondary' ?>">
+                                        <?= htmlspecialchars($etiquetasEstadoPago[$pedido['estado_pago']] ?? $pedido['estado_pago'], ENT_QUOTES, 'UTF-8') ?>
+                                    </strong>
+                                    <span class="text-secondary">
+                                        <?= $pedido['metodo_pago'] === 'transferencia' ? 'Transferencia' : 'Efectivo' ?>
+                                    </span>
+                                </div>
+
+                                <?php if (!empty($pedido['comprobante_pago'])): ?>
+                                    <a
+                                        href="../assets/uploads/<?= htmlspecialchars($pedido['comprobante_pago'], ENT_QUOTES, 'UTF-8') ?>"
+                                        target="_blank"
+                                        rel="noopener"
+                                        class="btn btn-ver-comprobante w-100 mb-3"
+                                    >
+                                        <i class="bi bi-image me-2"></i> Ver comprobante
+                                    </a>
+                                <?php endif; ?>
+
+                                <?php if ($pedido['metodo_pago'] === 'transferencia'): ?>
+                                    <div class="d-flex gap-2">
+                                        <form method="POST" action="cambiar_pago.php" class="flex-fill">
+                                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token_pedidos'], ENT_QUOTES, 'UTF-8') ?>">
+                                            <input type="hidden" name="pedido_id" value="<?= $pedidoId ?>">
+                                            <input type="hidden" name="estado_pago" value="aprobado">
+                                            <button type="submit" class="btn btn-aprobar text-white w-100">
+                                                <i class="bi bi-check-circle me-1"></i> Aprobar pago
+                                            </button>
+                                        </form>
+                                        <form method="POST" action="cambiar_pago.php" class="flex-fill">
+                                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token_pedidos'], ENT_QUOTES, 'UTF-8') ?>">
+                                            <input type="hidden" name="pedido_id" value="<?= $pedidoId ?>">
+                                            <input type="hidden" name="estado_pago" value="rechazado">
+                                            <button type="submit" class="btn btn-rechazar text-white w-100">
+                                                <i class="bi bi-x-circle me-1"></i> Rechazar
+                                            </button>
+                                        </form>
+                                    </div>
+                                <?php endif; ?>
+                            </section>
+
+                            <section class="pedido-seccion">
+                                <h2 class="fw-bold mb-3">Estado del pedido</h2>
+                                <div class="pedido-estado mb-3">
+                                    <strong class="text-info">
+                                        <?= htmlspecialchars($etiquetasEstado[$pedido['estado']] ?? $pedido['estado'], ENT_QUOTES, 'UTF-8') ?>
+                                    </strong>
+                                    <p class="text-secondary small mb-0 mt-2">
+                                        <?= $pedido['estado'] === 'recibido'
+                                            ? 'El pedido todavía no está listo para recoger.'
+                                            : 'El estado se muestra al cliente en tiempo real.' ?>
+                                    </p>
+                                </div>
+
+                                <form method="POST" action="cambiar_estado.php" class="d-flex gap-2">
+                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token_pedidos'], ENT_QUOTES, 'UTF-8') ?>">
+                                    <input type="hidden" name="pedido_id" value="<?= $pedidoId ?>">
+                                    <select name="estado" class="form-select" aria-label="Estado del pedido">
+                                        <?php foreach ($etiquetasEstado as $estado => $etiqueta): ?>
+                                            <option value="<?= htmlspecialchars($estado, ENT_QUOTES, 'UTF-8') ?>" <?= $pedido['estado'] === $estado ? 'selected' : '' ?>>
+                                                <?= htmlspecialchars($etiqueta, ENT_QUOTES, 'UTF-8') ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <button type="submit" class="btn btn-success">Actualizar</button>
+                                </form>
+                            </section>
                         </div>
                     </article>
                 <?php endforeach; ?>

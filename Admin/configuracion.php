@@ -7,6 +7,9 @@ if (!isset($_SESSION['admin_id'])) {
 }
 
 require_once '../config/conexion.php';
+require_once '../config/whatsapp.php';
+
+asegurarConfiguracionWhatsApp($conexion);
 
 if (empty($_SESSION['csrf_token_configuracion'])) {
     $_SESSION['csrf_token_configuracion'] = bin2hex(random_bytes(32));
@@ -19,7 +22,16 @@ $conexion->query(
 );
 
 $configuracion = $conexion->query("
-    SELECT id, nombre_negocio, telefono_whatsapp, datos_transferencia
+    SELECT
+        id,
+        nombre_negocio,
+        telefono_whatsapp,
+        datos_transferencia,
+        whatsapp_phone_number_id,
+        whatsapp_access_token,
+        whatsapp_api_version,
+        whatsapp_template_name,
+        whatsapp_template_language
     FROM configuracion
     LIMIT 1
 ")->fetch();
@@ -27,6 +39,11 @@ $configuracion = $conexion->query("
 $nombreNegocio = $configuracion['nombre_negocio'] ?? 'ONE LOVE SHOP';
 $telefonoWhatsApp = $configuracion['telefono_whatsapp'] ?? '';
 $datosTransferencia = $configuracion['datos_transferencia'] ?? '';
+$phoneNumberId = $configuracion['whatsapp_phone_number_id'] ?? '1421361024402942';
+$apiVersion = $configuracion['whatsapp_api_version'] ?? 'v23.0';
+$templateName = $configuracion['whatsapp_template_name'] ?? 'nuevo_pedido';
+$templateLanguage = $configuracion['whatsapp_template_language'] ?? 'es';
+$tieneTokenWhatsApp = trim((string)($configuracion['whatsapp_access_token'] ?? '')) !== '';
 $mensaje = $_SESSION['mensaje_configuracion'] ?? null;
 unset($_SESSION['mensaje_configuracion']);
 
@@ -40,6 +57,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $nombreNegocio = trim((string)($_POST['nombre_negocio'] ?? ''));
     $telefonoWhatsApp = trim((string)($_POST['telefono_whatsapp'] ?? ''));
     $datosTransferencia = trim((string)($_POST['datos_transferencia'] ?? ''));
+    $phoneNumberId = trim((string)($_POST['whatsapp_phone_number_id'] ?? ''));
+    $accessToken = trim((string)($_POST['whatsapp_access_token'] ?? ''));
+    $apiVersion = trim((string)($_POST['whatsapp_api_version'] ?? ''));
+    $templateName = trim((string)($_POST['whatsapp_template_name'] ?? ''));
+    $templateLanguage = trim((string)($_POST['whatsapp_template_language'] ?? ''));
     $digitosTelefono = preg_replace('/\D+/', '', $telefonoWhatsApp);
     $longitudNombre = preg_match_all('/./us', $nombreNegocio, $caracteresNombre);
 
@@ -55,29 +77,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'tipo' => 'danger',
             'texto' => 'El WhatsApp debe tener entre 8 y 15 dígitos e incluir el código de país.',
         ];
+    } elseif (
+        !preg_match('/^\d+$/', $phoneNumberId)
+        || !preg_match('/^v\d+\.\d+$/', $apiVersion)
+        || !preg_match('/^[a-z0-9_]+$/', $templateName)
+        || !preg_match('/^[a-z]{2}(?:_[A-Z]{2})?$/', $templateLanguage)
+    ) {
+        $mensaje = [
+            'tipo' => 'danger',
+            'texto' => 'Revisa el Phone Number ID, la versión, la plantilla y el idioma.',
+        ];
     } else {
         if ($configuracion) {
-            $guardar = $conexion->prepare("
+            $sql = "
                 UPDATE configuracion
-                SET nombre_negocio = ?, telefono_whatsapp = ?, datos_transferencia = ?
-                WHERE id = ?
-            ");
-            $guardar->execute([
+                SET nombre_negocio = ?, telefono_whatsapp = ?, datos_transferencia = ?,
+                    whatsapp_phone_number_id = ?, whatsapp_api_version = ?,
+                    whatsapp_template_name = ?, whatsapp_template_language = ?
+            ";
+            $parametros = [
                 $nombreNegocio,
                 $telefonoWhatsApp,
                 $datosTransferencia,
-                $configuracion['id'],
-            ]);
+                $phoneNumberId,
+                $apiVersion,
+                $templateName,
+                $templateLanguage,
+            ];
+            if ($accessToken !== '') {
+                $sql .= ', whatsapp_access_token = ?';
+                $parametros[] = $accessToken;
+            }
+            $sql .= ' WHERE id = ?';
+            $parametros[] = $configuracion['id'];
+            $guardar = $conexion->prepare($sql);
+            $guardar->execute($parametros);
         } else {
             $guardar = $conexion->prepare("
                 INSERT INTO configuracion
-                    (nombre_negocio, telefono_whatsapp, datos_transferencia)
-                VALUES (?, ?, ?)
+                    (nombre_negocio, telefono_whatsapp, datos_transferencia,
+                     whatsapp_phone_number_id, whatsapp_access_token,
+                     whatsapp_api_version, whatsapp_template_name,
+                     whatsapp_template_language)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ");
             $guardar->execute([
                 $nombreNegocio,
                 $telefonoWhatsApp,
                 $datosTransferencia,
+                $phoneNumberId,
+                $accessToken,
+                $apiVersion,
+                $templateName,
+                $templateLanguage,
             ]);
         }
 
@@ -98,6 +150,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <title>Configuración del negocio | Administración</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
+        body {
+            background: #f7f9f8;
+            color: #202923;
+        }
+        .navbar {
+            border-bottom: 1px solid #edf0ed;
+        }
         .btn-success {
             background: #721c24;
             border-color: #721c24;
@@ -109,7 +168,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     </style>
 </head>
-<body class="bg-light">
+<body>
     <nav class="navbar bg-white shadow-sm">
         <div class="container d-flex justify-content-between">
             <a href="dashboard.php" class="navbar-brand fw-bold">ONE LOVE SHOP | Administración</a>
@@ -164,6 +223,80 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         value="<?= htmlspecialchars($telefonoWhatsApp, ENT_QUOTES, 'UTF-8') ?>"
                     >
                     <div class="form-text">Usa el número internacional con código de país, sin necesidad de escribir el signo +.</div>
+                </div>
+
+                <hr class="my-4">
+                <h2 class="h5 fw-bold">API oficial de WhatsApp Business</h2>
+
+                <div class="mb-3">
+                    <label for="whatsapp_phone_number_id" class="form-label">Phone Number ID</label>
+                    <input
+                        type="text"
+                        class="form-control"
+                        id="whatsapp_phone_number_id"
+                        name="whatsapp_phone_number_id"
+                        maxlength="50"
+                        required
+                        value="<?= htmlspecialchars($phoneNumberId, ENT_QUOTES, 'UTF-8') ?>"
+                    >
+                </div>
+
+                <div class="mb-3">
+                    <label for="whatsapp_access_token" class="form-label">Token de acceso permanente</label>
+                    <input
+                        type="password"
+                        class="form-control"
+                        id="whatsapp_access_token"
+                        name="whatsapp_access_token"
+                        maxlength="500"
+                        autocomplete="new-password"
+                        placeholder="<?= $tieneTokenWhatsApp ? 'Token guardado. Déjalo vacío para conservarlo.' : 'Pega el token de Meta' ?>"
+                    >
+                    <div class="form-text">El token se guarda en la base de datos y no se vuelve a mostrar.</div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <label for="whatsapp_api_version" class="form-label">Versión de Graph API</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="whatsapp_api_version"
+                            name="whatsapp_api_version"
+                            maxlength="20"
+                            required
+                            value="<?= htmlspecialchars($apiVersion, ENT_QUOTES, 'UTF-8') ?>"
+                        >
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label for="whatsapp_template_name" class="form-label">Nombre de la plantilla</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="whatsapp_template_name"
+                            name="whatsapp_template_name"
+                            maxlength="100"
+                            required
+                            value="<?= htmlspecialchars($templateName, ENT_QUOTES, 'UTF-8') ?>"
+                        >
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label for="whatsapp_template_language" class="form-label">Idioma de la plantilla</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="whatsapp_template_language"
+                            name="whatsapp_template_language"
+                            maxlength="20"
+                            required
+                            value="<?= htmlspecialchars($templateLanguage, ENT_QUOTES, 'UTF-8') ?>"
+                        >
+                    </div>
+                </div>
+
+                <div class="alert alert-info small">
+                    La plantilla aprobada debe tener seis variables en este orden:
+                    código, cliente, teléfono, detalles del pedido, total y forma de pago.
                 </div>
 
                 <div class="mb-3">
