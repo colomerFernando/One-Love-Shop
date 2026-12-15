@@ -683,23 +683,26 @@ $tokenCsrf = $_SESSION['csrf_token'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>ONE LOVE SHOP | Mi carrito</title>
+    <link rel="icon" type="image/png" href="assets/img/logo.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <style>
         body { background: #f7f9f8; color: #202923; font-family: Arial, sans-serif; }
-        .navbar, .cart-panel { background: #fff; }
-        .navbar { border-bottom: 1px solid #edf0ed; padding: 15px 0; }
-        .logo { color: #4a0d12; font-size: 23px; font-weight: 800; text-decoration: none; }
+        .navbar { background: #000; border-bottom: 1px solid #000; padding: 15px 0; }
+        .cart-panel { background: #fff; }
+        .logo { display: flex; align-items: center; gap: 10px; color: #F5B914; font-size: 23px; font-weight: 800; text-decoration: none; }
+        .logo-img { width: 46px; height: 46px; object-fit: contain; }
         .cart-panel { border: 1px solid #edf0ed; border-radius: 15px; }
         .product-image { width: 68px; height: 68px; object-fit: contain; border-radius: 8px; background: #f6f8f6; }
         .quantity-form { display: inline-flex; align-items: center; gap: 7px; }
         .quantity-form input { width: 68px; text-align: center; }
-        .total { color: #721c24; font-size: 1.5rem; font-weight: 800; }
+        .total { color: #000; font-size: 1.5rem; font-weight: 800; }
         .btn-success,
-        .btn-outline-success:hover { background: #721c24; border-color: #721c24; color: #fff; }
-        .btn-success:hover { background: #4a0d12; border-color: #4a0d12; }
-        .btn-outline-success { color: #721c24; border-color: #721c24; }
-        .text-success { color: #721c24 !important; }
+        .btn-outline-success:hover { background: #F5B914; border-color: #F5B914; color: #000; }
+        .btn-success:hover { background: #d99f00; border-color: #d99f00; color: #000; }
+        .btn-outline-success { color: #F5B914; border-color: #F5B914; }
+        .text-success { color: #35851F !important; }
+        .text-danger { color: #C81E1E !important; }
         .pedido-panel { max-width: 760px; margin: 0 auto; }
         .pedido-codigo {
             background: #f7f9f8;
@@ -708,9 +711,9 @@ $tokenCsrf = $_SESSION['csrf_token'];
         }
         .pedido-codigo span,
         .pedido-codigo strong { display: block; }
-        .pedido-codigo strong { color: #721c24; font-size: 1.35rem; letter-spacing: 1px; }
+        .pedido-codigo strong { color: #000; font-size: 1.35rem; letter-spacing: 1px; }
         .pedido-resumen { border-top: 1px solid #edf0ed; padding-top: 18px; }
-        .pedido-total { color: #721c24; font-size: 1.6rem; }
+        .pedido-total { color: #000; font-size: 1.6rem; }
         .pedido-pasos { list-style: none; margin: 0; padding: 0; }
         .pedido-pasos li {
             display: flex;
@@ -743,12 +746,12 @@ $tokenCsrf = $_SESSION['csrf_token'];
         }
         .pedido-pasos li.is-active .paso-numero,
         .pedido-pasos li.is-complete .paso-numero {
-            border-color: #721c24;
-            background: #721c24;
+            border-color: #35851F;
+            background: #35851F;
             color: #fff;
         }
         .pedido-pasos li.is-complete:not(:last-child)::after {
-            background: #721c24;
+            background: #35851F;
         }
         .pedido-pasos p { color: #6c757d; margin: 3px 0 0; }
         .pedido-gracias {
@@ -761,7 +764,10 @@ $tokenCsrf = $_SESSION['csrf_token'];
 <body>
     <nav class="navbar">
         <div class="container d-flex justify-content-between align-items-center">
-            <a href="index.php" class="logo"><i class="bi bi-shop"></i> <?= escaparCarrito($nombreNegocio) ?></a>
+            <a href="index.php" class="logo">
+                <img src="assets/img/logo.png" alt="<?= escaparCarrito($nombreNegocio) ?>" class="logo-img">
+                <?= escaparCarrito($nombreNegocio) ?>
+            </a>
             <a href="index.php#productos" class="btn btn-outline-success">
                 <i class="bi bi-arrow-left"></i> Seguir comprando
             </a>

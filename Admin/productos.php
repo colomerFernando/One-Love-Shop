@@ -101,19 +101,68 @@ body {
 
 .sidebar a:hover,
 .sidebar a.active {
-    background: #f3e1e4;
-    color: #721c24;
+    background: #F5B914;
+    color: #000;
 }
 
-.btn-success {
-    background: #721c24;
-    border-color: #721c24;
+.navbar {
+    background: #000 !important;
+    border-bottom: 1px solid #000;
+}
+
+.navbar-brand {
+    color: #fff !important;
+}
+
+.btn-success,
+.btn-primary,
+.btn-warning {
+    background: #F5B914;
+    border-color: #F5B914;
+    color: #000;
 }
 
 .btn-success:hover,
-.btn-success:focus {
-    background: #4a0d12;
-    border-color: #4a0d12;
+.btn-success:focus,
+.btn-primary:hover,
+.btn-primary:focus,
+.btn-warning:hover,
+.btn-warning:focus {
+    background: #d99f00;
+    border-color: #d99f00;
+    color: #000;
+}
+
+.btn-danger {
+    background: #C81E1E;
+    border-color: #C81E1E;
+}
+
+.btn-danger:hover,
+.btn-danger:focus {
+    background: #9f1717;
+    border-color: #9f1717;
+}
+
+.btn-outline-danger {
+    color: #C81E1E;
+    border-color: #C81E1E;
+}
+
+.btn-outline-danger:hover {
+    background: #C81E1E;
+    border-color: #C81E1E;
+    color: #fff;
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: #F5B914;
+    box-shadow: 0 0 0 .25rem rgba(245, 185, 20, .25);
+}
+
+.badge.bg-success {
+    background: #35851F !important;
 }
 
 .card {

@@ -67,8 +67,9 @@ $clasesEstadoPago = [
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <style>
         body { background: #f7f9f8; color: #202923; }
-        .navbar { background: #fff !important; border-bottom: 1px solid #edf0ed; }
-        .navbar-brand, .btn-link { color: #202923 !important; }
+        .navbar { background: #000 !important; border-bottom: 1px solid #000; }
+        .navbar-brand { color: #fff !important; }
+        .btn-link { color: #000 !important; }
         .pedido-card {
             background: #fff;
             border: 1px solid #edf0ed;
@@ -77,7 +78,7 @@ $clasesEstadoPago = [
         }
         .pedido-card .card-body { padding: 24px; }
         .pedido-codigo { color: #202923; }
-        .pedido-total { color: #721c24; font-size: 1.35rem; }
+        .pedido-total { color: #000; font-size: 1.35rem; }
         .pedido-seccion {
             border-top: 1px solid #edf0ed;
             padding-top: 22px;
@@ -96,15 +97,36 @@ $clasesEstadoPago = [
             border-radius: 999px;
         }
         .btn-ver-comprobante:hover { background: #f7f9f8; color: #202923; }
-        .btn-aprobar { background: #20a55a; border-color: #20a55a; border-radius: 999px; }
-        .btn-rechazar { background: #ee4545; border-color: #ee4545; border-radius: 999px; }
+        .btn-aprobar { background: #35851F; border-color: #35851F; border-radius: 999px; }
+        .btn-rechazar { background: #C81E1E; border-color: #C81E1E; border-radius: 999px; }
         .form-select {
             background-color: #fff;
             border-color: #d8ded9;
             color: #202923;
         }
-        .form-select:focus { border-color: #721c24; box-shadow: none; }
-        .btn-success { background: #721c24; border-color: #721c24; }
+        .form-select:focus { border-color: #F5B914; box-shadow: 0 0 0 .25rem rgba(245, 185, 20, .25); }
+        .btn-success {
+            background: #F5B914;
+            border-color: #F5B914;
+            color: #000;
+        }
+        .btn-success:hover,
+        .btn-success:focus {
+            background: #d99f00;
+            border-color: #d99f00;
+            color: #000;
+        }
+        .btn-outline-danger {
+            color: #C81E1E;
+            border-color: #C81E1E;
+        }
+        .btn-outline-danger:hover {
+            background: #C81E1E;
+            border-color: #C81E1E;
+            color: #fff;
+        }
+        .text-info { color: #35851F !important; }
+        .text-danger { color: #C81E1E !important; }
         .text-secondary { color: #6c757d !important; }
     </style>
 </head>

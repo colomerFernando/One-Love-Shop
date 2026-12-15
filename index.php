@@ -205,6 +205,7 @@ function urlCategoria(?int $id, string $busqueda): string
     <meta name="csrf-token" content="<?= escapar($tokenCsrf) ?>">
 
     <title><?= escapar($nombreNegocio) ?> | Tienda en línea</title>
+    <link rel="icon" type="image/png" href="assets/img/logo.png">
 
     <!-- Bootstrap -->
     <link
@@ -224,9 +225,9 @@ function urlCategoria(?int $id, string $busqueda): string
         ================================================= */
 
         :root {
-            --vino: #721c24;
-            --vino-oscuro: #4a0d12;
-            --fondo-vino-claro: #f8ecee;
+            --vino: #F5B914;
+            --vino-oscuro: #000000;
+            --fondo-vino-claro: #fff4cf;
             --fondo: #f7f9f8;
             --texto: #202923;
             --gris: #748078;
@@ -247,24 +248,29 @@ function urlCategoria(?int $id, string $busqueda): string
         ================================================= */
 
         .navbar {
-            background: #fff;
-            border-bottom: 1px solid #edf0ed;
+            background: #000;
+            border-bottom: 1px solid #000;
             padding: 15px 0;
         }
 
         .logo {
-            color: var(--vino-oscuro);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--vino);
             font-size: 23px;
             font-weight: 800;
             text-decoration: none;
         }
 
-        .logo i {
-            margin-right: 7px;
+        .logo-img {
+            width: 46px;
+            height: 46px;
+            object-fit: contain;
         }
 
         .nav-link {
-            color: #4c5750;
+            color: #fff;
             font-weight: 600;
         }
 
@@ -272,7 +278,7 @@ function urlCategoria(?int $id, string $busqueda): string
         .btn-shop,
         .btn-auth {
             background: var(--vino);
-            color: #fff;
+            color: #000;
             border-radius: 9px;
             font-weight: 700;
             text-decoration: none;
@@ -285,8 +291,8 @@ function urlCategoria(?int $id, string $busqueda): string
         .btn-cart:hover,
         .btn-shop:hover,
         .btn-auth:hover {
-            background: var(--vino-oscuro);
-            color: #fff;
+            background: #d99f00;
+            color: #000;
         }
 
         .btn-auth {
@@ -304,7 +310,7 @@ function urlCategoria(?int $id, string $busqueda): string
 
         .btn-auth-outline:hover {
             background: var(--vino);
-            color: #fff;
+            color: #000;
         }
 
         /* =================================================
@@ -314,9 +320,9 @@ function urlCategoria(?int $id, string $busqueda): string
         .hero {
             margin-top: 35px;
             padding: 65px 30px;
-            border: 1px solid #ecd8dc;
+            border: 1px solid #f6df91;
             border-radius: 20px;
-            background: linear-gradient(120deg, #f3e1e4, #fbf5f6);
+            background: linear-gradient(120deg, #fff4cf, #fffaf0);
         }
 
         .hero-label {
@@ -376,7 +382,7 @@ function urlCategoria(?int $id, string $busqueda): string
         .category-chip.active {
             border-color: var(--vino);
             background: var(--vino);
-            color: #fff;
+            color: #000;
         }
 
         /* =================================================
@@ -450,7 +456,7 @@ function urlCategoria(?int $id, string $busqueda): string
         }
 
         .product-category {
-            color: var(--vino);
+            color: #35851F;
             font-size: 11px;
             font-weight: 700;
             letter-spacing: .5px;
@@ -476,7 +482,7 @@ function urlCategoria(?int $id, string $busqueda): string
 
         .product-price {
             margin: 13px 0;
-            color: var(--vino);
+            color: #000;
             font-size: 22px;
             font-weight: 800;
         }
@@ -493,7 +499,7 @@ function urlCategoria(?int $id, string $busqueda): string
             border: 0;
             border-radius: 8px;
             background: var(--vino);
-            color: #fff;
+            color: #000;
             font-weight: 700;
         }
 
@@ -520,13 +526,17 @@ function urlCategoria(?int $id, string $busqueda): string
         footer {
             margin-top: 75px;
             padding: 35px 0;
-            border-top: 1px solid #edf0ed;
-            background: #fff;
+            border-top: 1px solid #000;
+            background: #000;
         }
 
         .footer-title {
-            color: var(--vino-oscuro);
+            color: var(--vino);
             font-weight: 800;
+        }
+
+        footer .text-secondary {
+            color: #e5e5e5 !important;
         }
 
         /* =================================================
@@ -564,7 +574,7 @@ function urlCategoria(?int $id, string $busqueda): string
         <div class="container">
 
             <a href="index.php" class="logo">
-                <i class="bi bi-shop"></i>
+                <img src="assets/img/logo.png" alt="<?= escapar($nombreNegocio) ?>" class="logo-img">
                 <?= escapar($nombreNegocio) ?>
             </a>
 
@@ -595,7 +605,8 @@ function urlCategoria(?int $id, string $busqueda): string
 
                 <a href="carrito.php" class="btn-cart">
                     <i class="bi bi-cart3"></i>
-                    Mi carrito (<?= (int)$cantidadCarrito ?>)
+                    <span class="visually-hidden">Mi carrito</span>
+                    (<?= (int)$cantidadCarrito ?>)
                 </a>
             </div>
 

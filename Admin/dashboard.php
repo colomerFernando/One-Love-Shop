@@ -41,7 +41,42 @@ body {
 }
 
 .navbar {
-    border-bottom: 1px solid #edf0ed;
+    background: #000 !important;
+    border-bottom: 1px solid #000;
+}
+
+.navbar-brand {
+    color: #fff !important;
+}
+
+.btn-success,
+.btn-outline-success:hover {
+    background: #F5B914;
+    border-color: #F5B914;
+    color: #000;
+}
+
+.btn-success:hover,
+.btn-success:focus {
+    background: #d99f00;
+    border-color: #d99f00;
+    color: #000;
+}
+
+.btn-outline-success {
+    color: #000;
+    border-color: #F5B914;
+}
+
+.btn-outline-danger {
+    color: #C81E1E;
+    border-color: #C81E1E;
+}
+
+.btn-outline-danger:hover {
+    background: #C81E1E;
+    border-color: #C81E1E;
+    color: #fff;
 }
 </style>
 

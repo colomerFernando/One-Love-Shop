@@ -117,31 +117,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Iniciar sesión | ONE LOVE SHOP</title>
+    <link rel="icon" type="image/png" href="assets/img/logo.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
-        body { background: #f8ecee; color: #202923; }
-        .login-card { width: 400px; border-radius: 15px; }
+        body { background: #fff; color: #202923; }
+        .login-card {
+            width: 400px;
+            border-radius: 15px;
+            background: #000;
+            color: #fff;
+        }
+        .login-logo {
+            display: block;
+            width: 220px;
+            max-width: 100%;
+            margin: 0 auto 18px;
+        }
+        .login-card .form-label,
+        .login-card .form-check-label,
+        .login-card .text-center {
+            color: #fff;
+        }
         .form-control:focus {
-            border-color: #721c24;
-            box-shadow: 0 0 0 .25rem rgba(114, 28, 36, .25);
+            border-color: #F5B914;
+            box-shadow: 0 0 0 .25rem rgba(245, 185, 20, .25);
         }
         .btn-login {
-            background: #721c24;
-            border-color: #721c24;
-            color: #fff;
+            background: #F5B914;
+            border-color: #F5B914;
+            color: #000;
         }
         .btn-login:hover,
         .btn-login:focus {
-            background: #4a0d12;
-            border-color: #4a0d12;
-            color: #fff;
+            background: #d99f00;
+            border-color: #d99f00;
+            color: #000;
         }
     </style>
 </head>
 <body>
     <main class="container d-flex justify-content-center align-items-center min-vh-100">
         <section class="card login-card shadow border-0 p-4">
-            <h1 class="h3 text-center fw-bold mb-1">ONE LOVE SHOP</h1>
+            <img src="assets/img/logo.png" alt="ONE LOVE SHOP" class="login-logo">
+            <h1 class="visually-hidden">ONE LOVE SHOP</h1>
             <p class="text-center fw-semibold mb-3">Iniciar sesión</p>
 
             <?php if ($error): ?>
