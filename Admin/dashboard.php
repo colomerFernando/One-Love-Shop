@@ -78,6 +78,32 @@ body {
     border-color: #C81E1E;
     color: #fff;
 }
+
+@media (max-width: 767.98px) {
+    .navbar .container-fluid {
+        gap: 10px;
+        padding: 10px 16px !important;
+    }
+
+    .navbar-brand {
+        max-width: calc(100% - 100px);
+        white-space: normal;
+        font-size: 1rem;
+    }
+
+    .container-fluid.p-4 {
+        padding: 20px 16px !important;
+    }
+
+    .admin-actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .admin-actions .btn {
+        width: 100%;
+    }
+}
 </style>
 
 </head>
@@ -104,28 +130,28 @@ body {
 
     <div class="row g-4 mt-2">
 
-        <div class="col-md-3">
+        <div class="col-sm-6 col-lg-3">
             <div class="card border-0 shadow-sm p-3">
                 <h6 class="text-secondary">Productos</h6>
                 <h2><?= $totalProductos ?></h2>
             </div>
         </div>
 
-        <div class="col-md-3">
+        <div class="col-sm-6 col-lg-3">
             <div class="card border-0 shadow-sm p-3">
                 <h6 class="text-secondary">Pedidos</h6>
                 <h2><?= $totalPedidos ?></h2>
             </div>
         </div>
 
-        <div class="col-md-3">
+        <div class="col-sm-6 col-lg-3">
             <div class="card border-0 shadow-sm p-3">
                 <h6 class="text-secondary">Pendientes</h6>
                 <h2><?= $pedidosPendientes ?></h2>
             </div>
         </div>
 
-        <div class="col-md-3">
+        <div class="col-sm-6 col-lg-3">
             <div class="card border-0 shadow-sm p-3">
                 <h6 class="text-secondary">Ventas entregadas</h6>
                 <h2>L <?= number_format($ventas,2) ?></h2>
@@ -138,7 +164,7 @@ body {
 
         <h5 class="fw-bold">Administración</h5>
 
-        <div class="d-flex gap-2 flex-wrap mt-3">
+        <div class="admin-actions d-flex gap-2 flex-wrap mt-3">
 
             <a href="productos.php" class="btn btn-success">
                 Administrar productos

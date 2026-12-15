@@ -186,11 +186,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             border-color: #F5B914;
             box-shadow: 0 0 0 .25rem rgba(245, 185, 20, .25);
         }
+
+        @media (max-width: 767.98px) {
+            .navbar {
+                padding: 10px 0;
+            }
+
+            .navbar .container {
+                gap: 10px;
+                padding: 0 16px;
+            }
+
+            .navbar-brand {
+                max-width: calc(100% - 100px);
+                white-space: normal;
+                font-size: 1rem;
+            }
+
+            main.container {
+                padding: 20px 16px !important;
+            }
+
+            .card.p-4 {
+                padding: 16px !important;
+            }
+
+            .btn-success {
+                width: 100%;
+            }
+        }
     </style>
 </head>
 <body>
     <nav class="navbar bg-white shadow-sm">
-        <div class="container d-flex justify-content-between">
+        <div class="container d-flex justify-content-between flex-wrap">
             <a href="dashboard.php" class="navbar-brand fw-bold">ONE LOVE SHOP | Administración</a>
             <a href="logout.php" class="btn btn-outline-danger btn-sm">Cerrar sesión</a>
         </div>

@@ -128,11 +128,58 @@ $clasesEstadoPago = [
         .text-info { color: #35851F !important; }
         .text-danger { color: #C81E1E !important; }
         .text-secondary { color: #6c757d !important; }
+
+        @media (max-width: 767.98px) {
+            .navbar {
+                padding: 10px 0;
+            }
+
+            .navbar .container {
+                gap: 10px;
+                padding: 0 16px;
+            }
+
+            .navbar-brand {
+                max-width: calc(100% - 100px);
+                white-space: normal;
+                font-size: 1rem;
+            }
+
+            main.container {
+                padding: 20px 16px !important;
+            }
+
+            .pedido-card .card-body {
+                padding: 16px;
+            }
+
+            .pedido-header,
+            .pedido-estado-linea,
+            .pedido-acciones,
+            .pedido-estado-form {
+                align-items: stretch !important;
+                flex-direction: column;
+            }
+
+            .pedido-header .text-end {
+                text-align: left !important;
+            }
+
+            .pedido-acciones form,
+            .pedido-estado-form .form-select,
+            .pedido-estado-form .btn {
+                width: 100%;
+            }
+
+            .pedido-estado-form .btn {
+                margin-top: 4px;
+            }
+        }
     </style>
 </head>
 <body>
     <nav class="navbar bg-white shadow-sm">
-        <div class="container d-flex justify-content-between">
+        <div class="container d-flex justify-content-between flex-wrap">
             <span class="navbar-brand fw-bold">ONE LOVE SHOP | Administración</span>
             <a href="logout.php" class="btn btn-outline-danger btn-sm">Cerrar sesión</a>
         </div>
@@ -156,7 +203,7 @@ $clasesEstadoPago = [
                     <?php $pedidoId = (int)$pedido['id']; ?>
                     <article class="pedido-card card">
                         <div class="card-body">
-                            <div class="d-flex flex-wrap justify-content-between gap-3 align-items-start">
+                            <div class="pedido-header d-flex flex-wrap justify-content-between gap-3 align-items-start">
                                 <div>
                                     <h2 class="pedido-codigo h5 fw-bold mb-2"><?= htmlspecialchars($pedido['codigo'], ENT_QUOTES, 'UTF-8') ?></h2>
                                     <p class="mb-1 text-uppercase">
@@ -188,7 +235,7 @@ $clasesEstadoPago = [
 
                             <section class="pedido-seccion">
                                 <h2 class="fw-bold mb-3">Estado del pago</h2>
-                                <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+                                <div class="pedido-estado-linea d-flex justify-content-between align-items-center gap-3 mb-3">
                                     <strong class="<?= $clasesEstadoPago[$pedido['estado_pago']] ?? 'text-secondary' ?>">
                                         <?= htmlspecialchars($etiquetasEstadoPago[$pedido['estado_pago']] ?? $pedido['estado_pago'], ENT_QUOTES, 'UTF-8') ?>
                                     </strong>
@@ -209,7 +256,7 @@ $clasesEstadoPago = [
                                 <?php endif; ?>
 
                                 <?php if ($pedido['metodo_pago'] === 'transferencia'): ?>
-                                    <div class="d-flex gap-2">
+                                    <div class="pedido-acciones d-flex gap-2">
                                         <form method="POST" action="cambiar_pago.php" class="flex-fill">
                                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token_pedidos'], ENT_QUOTES, 'UTF-8') ?>">
                                             <input type="hidden" name="pedido_id" value="<?= $pedidoId ?>">
@@ -243,7 +290,7 @@ $clasesEstadoPago = [
                                     </p>
                                 </div>
 
-                                <form method="POST" action="cambiar_estado.php" class="d-flex gap-2">
+                                <form method="POST" action="cambiar_estado.php" class="pedido-estado-form d-flex gap-2">
                                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token_pedidos'], ENT_QUOTES, 'UTF-8') ?>">
                                     <input type="hidden" name="pedido_id" value="<?= $pedidoId ?>">
                                     <select name="estado" class="form-select" aria-label="Estado del pedido">

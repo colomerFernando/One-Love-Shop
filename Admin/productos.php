@@ -177,6 +177,74 @@ body {
     border-radius: 8px;
     background: #eee;
 }
+
+@media (max-width: 767.98px) {
+    .navbar {
+        gap: 10px;
+        padding: 10px 16px !important;
+    }
+
+    .navbar-brand {
+        max-width: calc(100% - 100px);
+        white-space: normal;
+        font-size: 1rem;
+    }
+
+    .sidebar {
+        min-height: auto;
+        border-right: 0;
+        border-bottom: 1px solid #eee;
+        padding: 10px 16px !important;
+    }
+
+    .sidebar h6 {
+        display: none;
+    }
+
+    .sidebar a {
+        display: inline-block;
+        margin-right: 4px;
+        padding: 8px 10px;
+    }
+
+    main.col-md-10 {
+        padding: 20px 16px !important;
+    }
+
+    .page-header,
+    .product-search,
+    .form-actions,
+    .product-actions {
+        align-items: stretch !important;
+        flex-wrap: wrap;
+    }
+
+    .page-header {
+        gap: 12px;
+    }
+
+    .page-header .btn,
+    .product-search .btn,
+    .form-actions .btn {
+        flex: 1 1 auto;
+    }
+
+    .product-search input {
+        flex: 1 1 100%;
+    }
+
+    .product-actions {
+        width: 100%;
+    }
+
+    .product-actions .btn {
+        flex: 1 1 auto;
+    }
+
+    .card.p-4 {
+        padding: 16px !important;
+    }
+}
 </style>
 </head>
 
@@ -202,7 +270,7 @@ body {
 
     <main class="col-md-10 p-4">
 
-        <div class="d-flex justify-content-between align-items-center mb-4">
+        <div class="page-header d-flex justify-content-between align-items-center mb-4">
             <div>
                 <h3 class="fw-bold">Productos</h3>
                 <p class="text-secondary">Administra el catálogo de tu tienda.</p>
@@ -294,7 +362,7 @@ body {
 
                 </div>
 
-                <div class="mt-4 d-flex gap-2">
+                <div class="form-actions mt-4 d-flex gap-2">
 
                     <button type="submit" class="btn btn-success">
                         <?= $editar ? 'Guardar cambios' : 'Registrar producto' ?>
@@ -315,7 +383,7 @@ body {
         <!-- BUSCADOR -->
         <div class="card shadow-sm p-3 mb-4">
 
-            <form method="GET" class="d-flex gap-2">
+            <form method="GET" class="product-search d-flex gap-2">
                 <input type="text" name="buscar"
                 class="form-control"
                 placeholder="Buscar producto por nombre..."
@@ -396,7 +464,7 @@ body {
                                 </td>
 
                                 <td>
-                                    <div class="d-flex gap-1">
+                                    <div class="product-actions d-flex gap-1">
 
                                         <a href="productos.php?editar=<?= $p['id'] ?>#formulario"
                                         class="btn btn-sm btn-primary">
